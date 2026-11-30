@@ -1,0 +1,1513 @@
+/* ===== 全局颜色变量 ===== */
+:root {
+    /* 基础绿色系（主色调） */
+    --color-green-primary: #728B47;
+    --color-green-dark: #4B6D0F;
+    --color-green-deeper: #5a8f4c;
+    --color-green-deepest: #4a6a3a;
+    --color-green-dark-bg: #3a4d3a;
+    --color-green-darkest-bg: #2a3a2a;
+    --color-green-darkest-bg-2: #1e2a1e;
+    --color-green-darkest-bg-3: #152015;
+
+    /* 浅绿/米绿色系（背景/卡片） */
+    --color-green-light: #E0E8D0;
+    --color-green-lighter: #F0F3EA;
+    --color-green-border: #537c07;
+
+    /* 文字/中性色 */
+    --color-text-primary: #2d3748;
+    --color-text-secondary: #1a202c;
+    --color-text-light: #cbd5e1;
+    --color-text-placeholder: #BDC8A8;
+    --color-white: #ffffff;
+    --color-black: #000000;
+
+    /* 🔥 新增：高亮颜色（与 reader.css 保持一致） */
+    --color-highlight-quote: #c2412c;
+    --color-highlight-quote-single: #e07c1c;
+    --color-highlight-bracket: #2c7652;
+    --color-highlight-square-bracket: #b02b2b;
+    --color-highlight-book: #3b73af;
+    --color-text-quaternary: #4a7a3a;
+
+    /* 阴影色 */
+    --shadow-green: rgba(114, 139, 71, 0.2);
+    --shadow-dark: rgba(0, 0, 0, 0.1);
+    --shadow-darker: rgba(0, 0, 0, 0.2);
+    --shadow-deep: rgba(0, 0, 0, 0.3);
+
+    /* 交互状态 */
+    --color-btn-active: #4a7a3a;
+    --color-btn-text-active: #ffffff;
+    --color-bg-secondary: #f0f5ea;
+    --color-border-primary: #ccd8bc;
+}
+
+/* ===== 详情页样式 ===== */
+
+/* 新增：头部布局 */
+/* 左对齐的垂直排列 */
+.header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    /* 左对齐 */
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.header h1 {
+    margin: 0;
+    font-family: '京華老宋体v3.0', 'KingHwaOldSong', '京华老宋体内置', 'SimSun', 'Segoe UI', '微软雅黑', sans-serif;
+    font-size: 2.1rem;
+    font-weight: 700;
+}
+
+.header .meta-info {
+    width: 100%;
+    justify-content: flex-start;
+    /* 左对齐 */
+}
+
+
+.meta-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 11px;
+    margin-bottom: 14px;
+}
+
+.meta-item {
+    /* 2026-11-30 与 NAS 版同步：取消胶囊底，纯文字排在封面右侧标题下 */
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+    font-size: 0.92em;
+    backdrop-filter: none;
+    /* 白字直接压在轮播图上，比标题小一号，加粗 + 加重阴影保证可读 */
+    font-weight: 600;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+
+/* 详情卡片 - 移除固定高度，让内容自然撑开 */
+.detail-card {
+    background: var(--color-green-light);
+    border-radius: 20px;
+    padding: 24px 26px;
+    margin-bottom: 18px;
+    box-shadow: 0 10px 25px -5px var(--shadow-dark);
+    border: 1px solid var(--color-green-border);
+}
+
+/* 章节树形结构 - 移除最大高度，让所有章节都显示 */
+.chapters-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-right: 10px;
+}
+
+/* 如果还想保留一些视觉分隔，可以添加这个 */
+.chapters-tree {
+    max-height: none;
+    /* 明确取消高度限制 */
+    overflow-y: visible;
+    /* 取消内部滚动 */
+}
+
+.card-title {
+    font-size: 1.25em;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--color-green-border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: '京華老宋体v3.0', 'KingHwaOldSong', '京华老宋体内置', 'SimSun', 'Segoe UI', '微软雅黑', sans-serif;
+}
+
+.meta-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px 20px;
+    align-items: center;
+    margin: 15px 0;
+}
+
+.meta-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.tag-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    background: var(--color-green-light);
+    color: var(--color-green-dark);
+    border-radius: 30px;
+    font-size: 0.9rem;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    border: 1px solid var(--color-green-border);
+}
+
+.tag-badge:hover {
+    background: var(--color-green-border);
+    color: var(--color-white);
+    border-color: var(--color-green-border);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px var(--shadow-green);
+}
+
+.intro-content {
+    background: var(--color-green-lighter);
+    padding: 20px 22px;
+    border-radius: 15px;
+    white-space: pre-wrap;
+    font-size: 1em;
+    color: var(--color-text-secondary);
+    line-height: 1.75;
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid var(--color-green-border);
+    font-family: '霞鹜文楷等宽 Medium', 'LXGWWenKaiMono-Medium', 'SimSun', sans-serif
+}
+
+.chapter-item {
+    display: flex;
+    align-items: center;
+    padding: 6px 13px;
+    border-radius: 8px;
+    line-height: 1.55;
+    transition: all 0.2s;
+    cursor: pointer;
+    text-decoration: none;
+    color: var(--color-text-primary);
+    border-left: 4px solid transparent;
+}
+
+.chapter-item:hover {
+    background: var(--color-white);
+    transform: translateX(3px);
+}
+
+.chapter-level1 {
+    background: var(--color-green-lighter);
+    border-left-color: var(--color-green-border);
+    font-weight: 600;
+    font-size: 1.05em;
+    margin-top: 6px;
+}
+
+.chapter-level1:first-child {
+    margin-top: 0;
+}
+
+.chapter-level1:before {
+    content: "📌";
+    margin-right: 10px;
+    font-size: 0.9em;
+    opacity: 0.7;
+}
+
+.chapter-level2 {
+    background: var(--color-green-lighter);
+    border-left-color: var(--color-green-border);
+    margin-left: 20px;
+    font-weight: 500;
+}
+
+.chapter-level2:before {
+    margin-right: 10px;
+    font-size: 0.9em;
+    opacity: 0.6;
+}
+
+.chapter-level3 {
+    background: var(--color-green-lighter);
+    border-left-color: var(--color-green-border);
+    margin-left: 50px;
+    font-size: 0.95em;
+}
+
+.chapter-level3:before {
+    margin-right: 10px;
+    font-size: 0.9em;
+    opacity: 0.5;
+}
+
+.chapter-title {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chapter-line {
+    font-size: 0.78em;
+    color: var(--color-green-border);
+    background: var(--color-green-light);
+    padding: 2px 9px;
+    border-radius: 20px;
+    margin-left: 10px;
+    white-space: nowrap;
+}
+
+/* ===== 章节名后的媒体徽章 =====
+   本章正文里出现 [img:] / [video:] / [audio:] 标记时显示（由 parse_novel_details
+   的 annotate_chapter_media 统计）。桌面版用 emoji，与首页书名后的媒体标注同一套符号。
+   flex-shrink:0 保证标题挤压时徽章不被压扁。 */
+.chapter-media {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+
+.chapter-media-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 1.2em;
+    line-height: 1;
+    vertical-align: -1px;
+}
+
+.no-chapters {
+    text-align: center;
+    padding: 40px;
+    color: var(--color-text-placeholder);
+    background: var(--color-green-lighter);
+    border-radius: 15px;
+    border: 2px dashed var(--color-green-border);
+}
+
+.no-chapters p {
+    margin-bottom: 20px;
+    font-size: 1.1em;
+}
+
+.action-buttons {
+    display: flex;
+    gap: 15px;
+    margin-top: 25px;
+    flex-wrap: wrap;
+}
+
+.action-btn {
+    background: var(--color-green-deepest);
+    color: var(--color-white);
+    padding: 12px 30px;
+    border-radius: 40px;
+    text-decoration: none;
+    font-size: 1em;
+    transition: all 0.3s;
+    border: none;
+    cursor: pointer;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* 编辑器打开按钮悬停 */
+.action-btn:hover {
+    background: var(--color-green-dark);
+    /* 变亮/变深 */
+    transform: translateY(-2px);
+    box-shadow: 0 10px 15px -5px var(--color-green-primary);
+}
+
+/* 从头阅读按钮 - 基础背景 */
+.action-btn.secondary {
+    background: var(--color-green-primary);
+}
+
+/* 从头阅读按钮悬停 */
+.action-btn.secondary:hover {
+    background: var(--color-green-deepest);
+    /* 变深 */
+    transform: translateY(-2px);
+    box-shadow: 0 10px 15px -5px var(--color-green-deepest);
+}
+
+/* 基础样式（适用于所有设备） */
+.meta-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px 20px;
+    align-items: center;
+    margin: 15px 0;
+}
+
+.meta-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+/* 可点击的元数据（作者 / 小说网站）：不加下划线，文字后跟「>」示意可点
+   （2026-11-30 与 NAS 版同步，替换原来的虚线/实线下划线） */
+.meta-author-link::after,
+.meta-site-link::after {
+    content: ' >';
+    opacity: 0.75;
+    font-weight: 600;
+}
+
+.meta-site-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.tag-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    background: var(--color-green-light);
+    color: var(--color-green-dark);
+    border-radius: 30px;
+    font-size: 0.9rem;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    border: 1px solid var(--color-green-border);
+}
+
+.tag-badge:hover {
+    background: var(--color-green-border);
+    color: var(--color-white);
+    border-color: var(--color-green-border);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px var(--shadow-green);
+}
+
+/* 浅色模式统计信息样式（默认） */
+.stats {
+    background: var(--color-green-lighter);
+    border: 1px solid var(--color-green-border);
+    color: var(--color-green-dark);
+    padding: 8px 13px;
+    border-radius: 10px;
+    margin-bottom: 15px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.stats span {
+    color: var(--color-text-primary);
+}
+
+/* ==================== 详情页深浅色主题 ==================== */
+/* 深色主题 - 通过 body.dark-mode 类触发 */
+
+body.dark-mode .detail-card {
+    background: var(--color-green-darkest-bg);
+    border: 1px solid var(--color-green-dark-bg);
+    box-shadow: 0 10px 25px -5px var(--shadow-deep);
+}
+
+body.dark-mode .card-title {
+    color: var(--color-text-light);
+    border-bottom-color: var(--color-green-dark-bg);
+}
+
+body.dark-mode .meta-item {
+    /* 胶囊已取消，只保留深色模式文字色 */
+    background: none;
+    border: none;
+    color: var(--color-text-light);
+}
+
+body.dark-mode .tag-badge {
+    background: var(--color-green-dark-bg);
+    color: var(--color-text-light);
+    border-color: var(--color-green-deepest);
+}
+
+body.dark-mode .tag-badge:hover {
+    background: var(--color-green-deeper);
+    color: var(--color-white);
+    border-color: var(--color-green-deeper);
+}
+
+body.dark-mode .intro-content {
+    background: var(--color-green-darkest-bg-2);
+    color: var(--color-text-light);
+    border-color: var(--color-green-dark-bg);
+}
+
+body.dark-mode .chapter-item {
+    color: var(--color-text-light);
+}
+
+body.dark-mode .chapter-item:hover {
+    background: var(--color-green-dark-bg);
+}
+
+body.dark-mode .chapter-level1 {
+    background: var(--color-green-darkest-bg);
+    border-left-color: var(--color-green-deeper);
+}
+
+body.dark-mode .chapter-level2 {
+    background: var(--color-green-darkest-bg-2);
+    border-left-color: var(--color-green-deepest);
+}
+
+body.dark-mode .chapter-level3 {
+    background: var(--color-green-darkest-bg-3);
+    border-left-color: var(--color-green-dark-bg);
+}
+
+body.dark-mode .chapter-line {
+    background: var(--color-green-dark-bg);
+    color: var(--color-text-light);
+}
+
+body.dark-mode .no-chapters {
+    background: var(--color-green-darkest-bg-2);
+    border-color: var(--color-green-dark-bg);
+    color: var(--color-text-light);
+}
+
+body.dark-mode .action-btn {
+    background: var(--color-green-deeper);
+    color: var(--color-white);
+}
+
+body.dark-mode .action-btn:hover {
+    background: var(--color-green-deepest);
+    box-shadow: 0 10px 15px -5px var(--color-green-deeper);
+}
+
+/* 优化后的深色模式“从头阅读”按钮样式 */
+body.dark-mode .action-btn.secondary {
+    background: var(--color-green-dark-bg);
+    /* 使用更深的背景色，替代之前的亮色 */
+    color: var(--color-text-light);
+    border: 1px solid var(--color-green-deepest);
+    box-shadow: 0 2px 5px var(--shadow-deep);
+}
+
+body.dark-mode .action-btn.secondary:hover {
+    background: var(--color-green-deeper);
+    /* 悬停时略微提亮，但仍保持深色基调 */
+    transform: translateY(-2px);
+    box-shadow: 0 8px 15px -5px var(--color-green-deeper);
+}
+
+/* 2026-11-30 修 BUG：深色模式下 .ghost（编辑器打开等工具按钮）的 hover
+   文字色（深绿）会压过深色模式的白字，掉进深绿背景里"隐形"。
+   参照 .secondary 的深色方案：浅色文字 + 深底，hover 提亮。 */
+body.dark-mode .action-btn.ghost {
+    background: var(--color-green-dark-bg);
+    color: var(--color-text-light);
+    border: 1px solid var(--color-green-deepest);
+    box-shadow: 0 2px 5px var(--shadow-deep);
+}
+
+body.dark-mode .action-btn.ghost:hover {
+    background: var(--color-green-deeper);
+    color: var(--color-text-light);
+    box-shadow: 0 8px 15px -5px var(--color-green-deeper);
+}
+
+
+/* 深色主题下的滚动条（标准属性：Chrome 121+/Firefox 64+ 都认；
+   以前只用 ::-webkit-scrollbar，Firefox 上等于没写） */
+body.dark-mode .intro-content {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-green-dark-bg) var(--color-green-darkest-bg-2);
+}
+
+/* 完整版深色主题统计信息样式 */
+body.dark-mode .stats {
+    background: var(--color-green-darkest-bg-2);
+    border: 1px solid var(--color-green-dark-bg);
+    color: var(--color-text-light);
+    padding: 10px 15px;
+    border-radius: 10px;
+    margin-bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+body.dark-mode .stats span {
+    color: var(--color-text-light);
+    background: transparent;
+}
+
+/* 简介中的图片样式 - 缩略图模式 */
+.intro-content .local-image-figure,
+.intro-content .image-wrapper {
+    max-width: 600px;
+    display: inline-block;
+    margin: 5px 8px 5px 0;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.intro-content .local-image-figure img,
+.intro-content .image-wrapper img {
+    width: 100%;
+    height: auto;
+    max-height: 200px;
+    object-fit: cover;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px var(--shadow-dark);
+}
+
+/* 图片说明文字（简介中隐藏） */
+.intro-content .local-image-caption {
+    font-size: 10px;
+    color: var(--color-text-placeholder);
+    text-align: center;
+    margin-top: 2px;
+}
+
+/* 悬停效果 */
+.intro-content .local-image-figure:hover,
+.intro-content .image-wrapper:hover {
+    transform: scale(1.05);
+    transition: transform 0.2s ease;
+}
+
+/* 表情样式 */
+.intro-content {
+    line-height: 1.7;
+}
+
+.intro-content .custom-emoji {
+    width: 1.2em;
+    height: 1.2em;
+    vertical-align: middle;
+    display: inline-block;
+}
+
+/* 高亮样式 */
+.intro-content .highlight-quote-double,
+.intro-content .highlight-quote-single {
+    color: #e53e3e;
+    /* 红色警告色，保留原色 */
+    font-weight: 500;
+}
+
+.intro-content .highlight-bracket,
+.intro-content .highlight-square-bracket {
+    color: var(--color-green-deeper);
+    /* 使用已有绿色 */
+    font-weight: 500;
+}
+
+.intro-content .highlight-book {
+    color: #3182ce;
+    /* 蓝色保留原色，语义突出 */
+    font-weight: 500;
+}
+
+/* 简介中的链接 - 使用全局变量 */
+.intro-content a {
+    color: var(--color-green-deeper);
+    text-decoration: underline;
+    word-break: break-all;
+}
+
+.intro-content a:hover {
+    color: var(--color-green-dark);
+    text-decoration: none;
+}
+
+/* 深色模式 */
+body.dark-mode .intro-content a {
+    color: #63b3ed;
+}
+
+body.dark-mode .intro-content a:hover {
+    color: #90cdf4;
+}
+
+/* ===== 深色模式适配 ===== */
+body.dark-mode .intro-content .local-image-figure img,
+body.dark-mode .intro-content .image-wrapper img {
+    box-shadow: 0 1px 3px var(--shadow-deep);
+}
+
+body.dark-mode .intro-content .highlight-quote-double,
+body.dark-mode .intro-content .highlight-quote-single {
+    color: #f56565;
+    /* 深色模式下亮红 */
+}
+
+body.dark-mode .intro-content .highlight-bracket,
+body.dark-mode .intro-content .highlight-square-bracket {
+    color: #68d391;
+    /* 深色模式下亮绿 */
+}
+
+body.dark-mode .intro-content .highlight-book {
+    color: #63b3ed;
+    /* 深色模式下亮蓝 */
+}
+
+body.dark-mode .intro-content a {
+    color: #63b3ed;
+}
+
+body.dark-mode .intro-content a:hover {
+    color: #90cdf4;
+}
+
+body.dark-mode .intro-content .local-image-caption {
+    color: var(--color-text-light);
+}
+
+/* 占位符 - 详情页 */
+.intro-content .image-fallback-placeholder {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px;
+    background: var(--color-green-lighter);
+    border: 2px dashed var(--color-green-border);
+    border-radius: 12px;
+    min-height: 80px;
+    width: 100%;
+    max-width: 600px;
+    gap: 6px;
+    transition: all 0.3s ease;
+    margin: 0 auto;
+}
+
+.intro-content .image-fallback-placeholder:hover {
+    background: var(--color-green-light);
+    border-color: var(--color-green-dark);
+}
+
+
+.intro-content .fallback-link {
+    margin-top: 2px;
+    padding: 4px 14px;
+    background: var(--color-green-deepest);
+    color: var(--color-white);
+    border-radius: 20px;
+    text-decoration: none;
+    font-size: 0.8rem;
+    transition: background 0.2s;
+}
+
+.intro-content .fallback-link:hover {
+    background: var(--color-green-dark);
+    color: var(--color-white);
+    text-decoration: none;
+}
+
+/* 详情页行内图片 */
+.intro-content .inline-image {
+    max-width: 100%;
+    max-height: 300px;
+    height: auto;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px var(--shadow-dark);
+    cursor: zoom-in;
+    transition: all 0.3s ease;
+    object-fit: contain;
+    border: 1px solid var(--color-green-border);
+}
+
+.intro-content .inline-image:hover {
+    transform: scale(1.02);
+    box-shadow: 0 4px 12px var(--shadow-green);
+}
+
+/* 图片加载中骨架屏（详情页） */
+.intro-content .inline-image:not(.loaded) {
+    min-width: 100px;
+    min-height: 50px;
+    background: linear-gradient(90deg, var(--color-green-lighter) 25%,
+            var(--color-green-border) 50%, var(--color-green-lighter) 75%);
+    background-size: 200% 100%;
+    animation: loading-shimmer 1.5s infinite;
+}
+
+/* ===== 深色模式适配（详情页） ===== */
+body.dark-mode .intro-content .image-fallback-placeholder {
+    background: var(--color-green-darkest-bg-2);
+    border-color: var(--color-green-dark-bg);
+}
+
+body.dark-mode .intro-content .image-fallback-placeholder:hover {
+    background: var(--color-green-darkest-bg);
+    border-color: var(--color-green-deeper);
+}
+
+
+body.dark-mode .intro-content .fallback-link {
+    background: var(--color-green-deeper);
+}
+
+body.dark-mode .intro-content .fallback-link:hover {
+    background: var(--color-green-deepest);
+}
+
+body.dark-mode .intro-content .inline-image {
+    border-color: var(--color-green-dark-bg);
+    box-shadow: 0 2px 8px var(--shadow-deep);
+}
+
+body.dark-mode .intro-content .inline-image:not(.loaded) {
+    background: linear-gradient(90deg, var(--color-green-darkest-bg-2) 25%,
+            var(--color-green-dark-bg) 50%, var(--color-green-darkest-bg-2) 75%);
+}
+
+/* 图片包装器 - 详情页（深色模式） */
+body.dark-mode .intro-content .image-wrapper {
+    background: transparent;
+}
+
+/* 加载动画 */
+@keyframes loading-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+/* ============================================
+   🔗 美化链接样式（修复版）
+   ============================================ */
+
+.pretty-link {
+    display: inline;
+    /* 改为 inline，避免块级行为 */
+    padding: 1px 6px 1px 2px;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border-primary);
+    border-radius: 12px;
+    color: var(--color-text-secondary);
+    text-decoration: none;
+    font-size: 0.85em;
+    transition: all 0.2s ease;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    white-space: nowrap;
+    vertical-align: middle;
+    line-height: 1.4;
+    /* 关键：消除内联元素间的空白 */
+    margin: 0 -2px 0 -1px;
+}
+
+/* 使用伪元素替代 flex 布局 */
+.pretty-link::before {
+    content: "🔗";
+    font-size: 0.8em;
+    opacity: 0.7;
+    margin-right: 2px;
+}
+
+
+.pretty-link:hover {
+    background: var(--color-btn-active);
+    color: var(--color-btn-text-active);
+    border-color: var(--color-btn-active);
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px var(--shadow-green);
+    text-decoration: none;
+}
+
+
+/* 深色模式 */
+body.dark-mode .pretty-link {
+    background: var(--color-bg-tertiary);
+    border-color: var(--color-border-primary);
+    color: var(--color-text-secondary);
+}
+
+body.dark-mode .pretty-link:hover {
+    background: var(--color-btn-active);
+    color: var(--color-btn-text-active);
+    border-color: var(--color-btn-active);
+}
+
+/* 当链接单独占一行时 */
+.content-line:has(.pretty-link:only-child) .pretty-link {
+    font-size: 0.9em;
+    padding: 4px 10px 4px 6px;
+}
+
+
+/* ===== 详情页分隔符样式 ===== */
+
+.separator {
+    text-indent: 0;
+    text-align: center;
+    margin: 35px 0;
+    position: relative;
+    border: none;
+    background: transparent;
+    font-size: 1rem;
+    display: block;
+}
+
+/* 点类 - dot */
+.separator[data-type="dot"] {
+    color: var(--color-highlight-quote, #c2412c);
+    font-size: 1.2rem;
+    letter-spacing: 8px;
+    opacity: 0.7;
+    transition: all 0.3s ease;
+}
+
+.separator[data-type="dot"]:hover {
+    opacity: 1;
+    letter-spacing: 12px;
+}
+
+/* 星类 - star */
+.separator[data-type="star"] {
+    color: var(--color-highlight-quote, #c2412c);
+    font-size: 1.3rem;
+    letter-spacing: 6px;
+    opacity: 0.7;
+    transition: all 0.3s ease;
+}
+
+.separator[data-type="star"]:hover {
+    opacity: 1;
+    letter-spacing: 10px;
+}
+
+/* 线类 - line */
+.separator[data-type="line"] {
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--color-text-quaternary, #4b5563),
+            var(--color-highlight-quote, #c2412c), var(--color-text-quaternary, #4b5563), transparent);
+    margin: 40px 0;
+}
+
+.separator[data-type="line"]::before {
+    content: '❖';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--color-bg-primary, #ffffff);
+    padding: 0 15px;
+    color: var(--color-highlight-quote, #c2412c);
+    font-size: 0.9rem;
+}
+
+/* 花类 - flower（其他装饰符号） */
+.separator[data-type="flower"] {
+    color: var(--color-highlight-quote, #c2412c);
+    font-size: 1.1rem;
+    letter-spacing: 8px;
+    opacity: 0.7;
+    transition: all 0.3s ease;
+}
+
+.separator[data-type="flower"]:hover {
+    opacity: 1;
+    letter-spacing: 12px;
+}
+
+/* 深色模式适配 */
+body.dark-mode .separator[data-type="dot"],
+body.dark-mode .separator[data-type="star"],
+body.dark-mode .separator[data-type="flower"] {
+    text-shadow: 0 0 3px rgba(106, 154, 74, 0.2);
+}
+
+body.dark-mode .separator[data-type="line"]::before {
+    background: var(--color-bg-primary, #131a12);
+}
+
+body.dark-mode .separator[data-type="line"] {
+    background: linear-gradient(90deg, transparent, var(--color-text-quaternary, #9ca3af),
+            var(--color-highlight-quote, #ff8a6f), var(--color-text-quaternary, #9ca3af), transparent);
+}
+
+
+
+/* ===== 正文预览样式 ===== */
+.preview-content {
+    color: var(--color-text-secondary);
+    font-style: normal;
+    opacity: 0.92;
+}
+
+body.dark-mode .preview-content {
+    color: var(--color-text-light);
+}
+
+.preview-hint {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--color-green-border);
+    font-size: 0.85em;
+    color: var(--color-text-placeholder);
+    text-align: center;
+}
+
+body.dark-mode .preview-hint {
+    color: var(--color-text-light);
+    border-top-color: var(--color-green-dark-bg);
+    opacity: 0.6;
+}
+
+/* ==================== 相似书籍（详情页） ==================== */
+.similar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.similar-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: inherit;
+    transition: background 0.18s;
+}
+
+.similar-item:hover {
+    background: var(--color-white);
+}
+
+.similar-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+/* 长书名两行截断，不撑破卡片 */
+.similar-title {
+    font-size: 0.98em;
+    color: var(--color-text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.similar-sub {
+    font-size: 0.82em;
+    color: #8a94a6;
+}
+
+.similar-reason {
+    flex: none;
+    font-size: 0.75em;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: rgba(83, 124, 7, 0.1);
+    color: #537c07;
+    white-space: nowrap;
+}
+
+body.dark-mode .similar-title {
+    color: var(--color-text-light);
+}
+
+body.dark-mode .similar-sub {
+    color: #9aa5b1;
+}
+
+body.dark-mode .similar-reason {
+    background: rgba(151, 196, 89, 0.16);
+    color: #c0dd97;
+}
+
+body.dark-mode .similar-item:hover {
+    background: rgba(151, 196, 89, 0.1);
+}
+
+/* ============================================
+   封面信息头 + 简介/相似书两栏（2026-11-21）
+   结构：hero（封面 + 标题/元信息/返回）→ 两栏（简介 | 相似书）→ 目录（全宽）
+   轮播背景层由 common.js 注入到 .hero 内部（absolute + z-index 0），
+   所以 .hero 必须 position: relative，子内容抬到 z-index 2。
+   ============================================ */
+
+.hero {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    border-radius: 15px;
+    color: #fff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+    position: relative;
+    z-index: 1;
+    /* 没有轮播图时的兜底色，保证白字仍然可读 */
+    background: var(--color-green-dark-bg);
+}
+
+.hero > * {
+    position: relative;
+    z-index: 2;
+}
+
+.hero-cover {
+    /* 2026-11-30 与 NAS 版同步：标题缩小后封面放大（原 96px） */
+    width: 128px;
+    aspect-ratio: 3 / 4;
+    flex: none;
+    border-radius: 8px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.hero-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* 占位态：底图 + 书名首字，与 .random-cover-empty 同一套降级 */
+.hero-cover-empty {
+    background:
+        url('/static/images/cover-placeholder.webp') center / cover no-repeat,
+        linear-gradient(150deg, var(--color-green-primary), var(--color-green-darkest-bg));
+    color: #fff;
+    font-size: 2.2rem;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.hero-cover-initial {
+    user-select: none;
+    pointer-events: none;
+}
+
+.hero-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.hero-main h1 {
+    margin: 0;
+    font-family: '京華老宋体v3.0', 'KingHwaOldSong', '京华老宋体内置', 'SimSun', 'Segoe UI', '微软雅黑', sans-serif;
+    /* 2026-11-30 与 NAS 版同步：标题缩小，突出下面的阅读按钮 */
+    font-size: 1.9rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.hero-main .meta-info {
+    margin: 0;
+}
+
+
+/* 简介与相似书并排：两者体量接近，右侧不会空。
+   两栏之间用一条竖线分隔、不留 gap，与整页「分区不卡片」的观感一致 */
+.detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+    gap: 0;
+    margin-bottom: 0;
+    border-top: 1px solid #DCE4CB;
+}
+
+.detail-grid > .detail-card {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    margin-bottom: 0;
+}
+
+.detail-grid > .detail-card:first-child {
+    border-right: 1px solid #DCE4CB;
+}
+
+/* 只有一块时（无简介也无相似书）铺满整行，不留半张空位 */
+.detail-grid:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 980px) {
+    .detail-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .hero {
+        gap: 14px;
+        padding: 14px 16px;
+    }
+
+    .hero-cover {
+        width: 104px;
+    }
+
+    .hero-main h1 {
+        font-size: 1.45rem;
+    }
+}
+
+/* ============================================
+   简洁化（2026-11-21 第二轮）：去圆角、去边框、去装饰线
+   整页变成「一张白纸上的分区」，靠细线与间距分隔，不再是一叠卡片。
+   配色不动：绿仍在标签、链接、章节条目的底色上。
+   ============================================ */
+
+.detail-card {
+    background: #FFFFFF;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 20px 24px;
+    margin-bottom: 0;
+    border-top: 1px solid #DCE4CB;
+}
+
+/* 卡片标题：去掉那条 2px 绿色装饰线，改由字号 + 颜色承担层级 */
+.card-title {
+    font-size: 0.92em;
+    font-weight: 600;
+    color: #5A6B3E;
+    letter-spacing: 0.03em;
+    margin-bottom: 10px;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+/* 简介区不再是一块内嵌底色，直接排在白纸上 */
+.intro-content {
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+    border: none;
+    font-size: 0.98em;
+}
+
+/* 目录统计条：保留淡底，圆角收平 */
+.stats {
+    border-radius: 4px;
+    border-color: #DCE4CB;
+    background: #F7F9F2;
+}
+
+/* 章节条目与相似书条目：圆角收平 */
+.chapter-item,
+.similar-item {
+    border-radius: 4px;
+}
+
+/* ---- 顶部按钮：与主页「每日推荐」的 .random-btn 同一套
+       （7px 16px / 8px 圆角 / 0.84rem；普通=浅绿底深绿字，主=深绿底白字）。
+       唯一区别：这里用不透明底色代替 rgba，否则在轮播图上会透出背景看不清 ---- */
+.action-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 0;
+    flex-wrap: wrap;
+}
+
+.action-btn {
+    padding: 7px 16px;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 400;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--tool-green-dark, #728B47);
+    background: #EAF0E1;
+    border: none;
+    transition: background-color .2s;
+}
+
+.action-btn:hover {
+    background: #DCE7C9;
+    color: var(--tool-green-dark, #728B47);
+    transform: none;
+    box-shadow: none;
+}
+
+.action-btn.primary {
+    color: #FFFFFF;
+    background: var(--tool-green-dark, #728B47);
+    font-weight: 400;
+}
+
+.action-btn.primary:hover {
+    background: #5D7339;
+    color: #FFFFFF;
+}
+
+/* 工具类按钮不再另起样式，与普通按钮保持一致 */
+.action-btn.ghost {
+    color: var(--tool-green-dark, #728B47);
+    background: #EAF0E1;
+    border: none;
+}
+
+.action-btn.ghost:hover {
+    background: #DCE7C9;
+    color: var(--tool-green-dark, #728B47);
+}
+
+/* 窄屏：两栏改为上下堆叠，竖线撤掉，改横线 */
+@media (max-width: 980px) {
+    .detail-grid > .detail-card:first-child {
+        border-right: none;
+        border-bottom: 1px solid #DCE4CB;
+    }
+}
+
+/* 暗色主题下，简洁化的分隔线要跟着变深，否则深底上一条亮线非常刺眼 */
+body.dark-mode .detail-grid,
+body.dark-mode .detail-grid > .detail-card,
+body.dark-mode .detail-grid > .detail-card:first-child,
+body.dark-mode .detail-card {
+    border-color: var(--color-green-dark-bg);
+}
+
+/* ---- 顶部返回条：返回是导航动作，独立在内容起点，不混进读书按钮堆 ---- */
+.hero {
+    flex-wrap: wrap;
+}
+
+.hero-backbar {
+    flex-basis: 100%;
+    order: -1;
+    display: flex;
+    align-items: center;
+    margin-bottom: -6px;
+}
+
+.hero-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 12px 4px 8px;
+    border-radius: 6px;
+    font-size: 0.86rem;
+    color: rgba(255, 255, 255, 0.94);
+    text-decoration: none;
+    /* 半透明黑底：轮播图有深有浅，纯文字在浅色图上会糊掉 */
+    background: rgba(0, 0, 0, 0.2);
+    transition: background-color .15s, color .15s;
+}
+
+.hero-back:hover {
+    background: rgba(0, 0, 0, 0.36);
+    color: #fff;
+}
+
+@media (max-width: 980px) {
+    .hero-back {
+        padding: 3px 10px 3px 6px;
+        font-size: 0.8rem;
+    }
+}
+
+/* ---- 详情页头部标签：参考 uaa 的小标签（小字号 / 圆角 / # 前缀）
+   只作用于 .hero 内，首页表格和每日推荐卡的 .tag-badge 保持原样
+   （那些在白底上，需要原来的对比度） ---- */
+.hero .tag-badge {
+    padding: 1px 7px;
+    /* 2026-11-30 圆角加大：4px 太方，10px 更接近胶囊观感 */
+    border-radius: 10px;
+    font-size: 0.72rem;
+    line-height: 1.7;
+    background: rgba(0, 0, 0, 0.34);
+    color: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    transform: none;
+    box-shadow: none;
+}
+
+.hero .tag-badge:hover {
+    background: rgba(0, 0, 0, 0.42);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.4);
+    transform: none;
+    box-shadow: none;
+}
+
+/* 头部是图片背景，不随主题变色，暗色下保持同一套 */
+body.dark-mode .hero .tag-badge {
+    background: rgba(0, 0, 0, 0.34);
+    color: rgba(255, 255, 255, 0.96);
+    border-color: rgba(255, 255, 255, 0.22);
+}
+
+/* ---- 标签区对齐修复（2026-11-21，与 Docker 版一致）----
+   标签原来是 .meta-item 的直接 flex 项，换行会回到容器左边缘、绕过左侧图标，
+   第二行就歪了。这里让图标独立成列，标签在自己的容器内换行。 */
+.meta-item.meta-tags {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.meta-tags-label {
+    flex: none;
+    /* 图标和第一行标签垂直居中对齐（emoji 基线偏高，补偿 4px） */
+    padding-top: 4px;
+}
+
+.meta-tags-body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+
+/* ---- 内容区圆角外壳（2026-11-21，与 Docker 版一致）----
+   头部是圆角图，下面的简介/目录是直角白块，衔接处会像两块硬拼在一起。 */
+.content-shell {
+    border-radius: 15px;
+    overflow: hidden;
+}
+
+/* 壳内首块的顶部细线贴着圆角会显得毛糙 */
+.content-shell > :first-child {
+    border-top: none;
+}
+
+@media (max-width: 980px) {
+    .content-shell {
+        border-radius: 12px;
+    }
+}
+
+/* ---- 暗色下卡片边框修正（2026-11-21）----
+   body.dark-mode .detail-card 的特异性（0,2,1）高于简洁化时的
+   .detail-grid > .detail-card（0,2,0），暗色下会把四边框和阴影加回来。
+   圆角外套一裁，顶部圆弧就露出一圈比背景亮的线。
+   浅色时本来就是「无边框 + 顶部一条细线」，暗色保持一致。 */
+body.dark-mode .detail-card {
+    border: none;
+    border-top: 1px solid var(--color-green-dark-bg);
+    box-shadow: none;
+}
+
+body.dark-mode .detail-grid > .detail-card {
+    border-top: none;
+}
+
+body.dark-mode .detail-grid > .detail-card:first-child {
+    border-right: 1px solid var(--color-green-dark-bg);
+}
+
+/* ---- 桌面端头部重排（2026-11-21）----
+   原来封面和「h1 + 全部信息 + 按钮」并排，标签和按钮只能从封面右侧开始，
+   封面下方那一竖条永远是空的。改成 grid：h1 留在封面旁，标签与按钮跨整宽。
+
+   ⚠️ 头部背景图是 common.js 在 setTimeout(300ms) 后插入的绝对定位层
+   （.header-bg-container，z-index: 0），display: contents 拆掉 .header-main 后
+   内容项会掉到它下面（表现为刷新时闪一下就消失），所以每条内容规则都要 z-index: 1。 */
+@media (min-width: 769px) {
+    .hero {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        column-gap: 18px;
+        row-gap: 10px;
+        /* 2026-11-30 与 NAS 版同步：元数据从通栏改到封面右列、标题下面。
+           标签仍在 meta-info 里（flex-basis:100% 撑满右列），视觉与 NAS 桌面端一致。 */
+        grid-template-areas:
+            "back back"
+            "cover title"
+            "cover meta"
+            "actions actions";
+    }
+
+    .hero .hero-backbar,
+    .hero .hero-cover,
+    .hero .hero-main h1,
+    .hero .meta-info,
+    .hero .action-buttons {
+        position: relative;
+        z-index: 1;
+    }
+
+    .hero .hero-backbar {
+        grid-area: back;
+    }
+
+    .hero .hero-cover {
+        grid-area: cover;
+    }
+
+    .hero .hero-main {
+        display: contents;
+    }
+
+    .hero .hero-main h1 {
+        grid-area: title;
+        align-self: start;
+        margin-bottom: 0;
+    }
+
+    /* 元数据：封面右侧、标题下方 */
+    .hero .meta-info {
+        grid-area: meta;
+        margin: 0;
+    }
+
+    /* 标签独占右列一行并撑满，不跟在作者/日期后面挤成半行 */
+    .hero .meta-tags {
+        flex-basis: 100%;
+    }
+
+    .hero .action-buttons {
+        grid-area: actions;
+        margin-top: 0;
+    }
+}
+
+/* ---- 相似书限高（2026-11-22）----
+   简介本来就 max-height: 300px，相似书却没有限制：书一多右栏被撑高，
+   .detail-grid 默认 align-items: stretch 会把左栏一起拉长，简介下面出现大块空白。
+   这里按简介的口径限高，两栏高度接近；超出在区块内滚动。 */
+@media (min-width: 769px) {
+    .similar-list {
+        max-height: 300px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(114, 139, 71, 0.45) transparent;
+        padding-right: 2px;
+    }
+}
+
+/* 手机端单栏，口径与 Docker 版一致（3 条 = 80 x 3 + 2 x 2） */
+@media (max-width: 768px) {
+    .similar-list {
+        max-height: 244px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(114, 139, 71, 0.45) transparent;
+    }
+}

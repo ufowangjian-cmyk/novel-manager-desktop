@@ -114,10 +114,30 @@ body {
 }
 
 /* ===== 3. 布局容器 ===== */
+/* 阅读页 body 底色对齐正文：style.css 里 body.dark-mode 是 #1a2a1a，
+   比正文 #131a12 亮一档。滚到章节末尾时 .reader-container 结束、
+   底栏又透明，底部就会露出 body 底色形成一条浅色带。
+   用 :has() 只限含阅读容器的页面，不影响首页/配置页等其他页面。
+   浅色模式同理：body 米绿 #F0F3EA 也对齐到正文白。 */
+body:has(.reader-container) {
+  background-color: var(--color-bg-primary);
+  /* 容器结束后露出的 body 区域也要有噪点，否则末页底部是一条纯色带。
+     与 .reader-container 用同一张 SVG，肌理无缝衔接。 */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
 .reader-container {
   max-width: 1200px;
   margin: 0 auto;
-  background: var(--color-bg-primary);
+  background-color: var(--color-bg-primary);
+  /* 程序化纸张质感：内联 SVG feTurbulence 生成灰度噪点，零请求、随容器平铺。
+     放在这个共同父容器上，正文与文末（相似书籍/返回列表）都能覆盖，
+     避免正文有噪点、文末纯色形成分界线。
+     saturate=0 去色成中性颗粒，baseFrequency 0.5 + opacity 0.12：
+     颗粒大小适中、1:1 肉眼可见但不干扰文字。深浅主题通用。 */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
+  background-repeat: repeat;
   min-height: 100vh;
   box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
   position: relative;
@@ -129,7 +149,9 @@ body.dark-mode .reader-container {
 
 .content-wrapper {
   padding: var(--padding-content-desktop);
-  background: var(--color-bg-primary);
+  /* 背景透明，让父容器 .reader-container 的噪点透上来；
+     相似书籍卡片是它的兄弟节点，这样正文与文末肌理一致、无分界线。 */
+  background: transparent;
   min-height: 500px;
 }
 
@@ -1490,6 +1512,17 @@ body.dark-mode .pretty-link:hover {
   --color-btn-active: #8A7E68;
   --color-btn-hover: #A2947A;
   --color-speech-highlight: rgba(138, 126, 104, 0.14);
+  /* 暖棕系语义色：比 sepia 略深一档，米黄底更亮需要更高对比 */
+  --color-highlight-quote: #9a4529;
+  --color-highlight-quote-single: #a86c22;
+  --color-highlight-bracket: #666038;
+  --color-highlight-square-bracket: #853521;
+  --color-highlight-hollow-bracket: #754550;
+  --color-highlight-book: #4a5c6e;
+  --color-highlight-bold-bracket: #94661f;
+  --color-title-level1: #563a1c;
+  --color-title-level2: #664926;
+  --color-title-level3: #765934;
 }
 
 .reader-container[data-reader-theme="white"] {
@@ -1503,6 +1536,17 @@ body.dark-mode .pretty-link:hover {
   --color-text-quaternary: #7A7A7A;
   --color-border-primary: #E4E4E4;
   --color-separator: #E4E4E4;
+  /* 稳重低饱和语义色：白底像正规出版物，书名号墨蓝作冷调锚点 */
+  --color-highlight-quote: #9c4a2f;
+  --color-highlight-quote-single: #a86c22;
+  --color-highlight-bracket: #4a6b52;
+  --color-highlight-square-bracket: #8a3b28;
+  --color-highlight-hollow-bracket: #6d4a6b;
+  --color-highlight-book: #3d5a80;
+  --color-highlight-bold-bracket: #94661f;
+  --color-title-level1: #2c4a38;
+  --color-title-level2: #3d5e49;
+  --color-title-level3: #4f705a;
 }
 
 .reader-container[data-reader-theme="green"] {
@@ -1519,6 +1563,17 @@ body.dark-mode .pretty-link:hover {
   --color-btn-active: #5C8A5F;
   --color-btn-hover: #6E9C71;
   --color-speech-highlight: rgba(92, 138, 95, 0.16);
+  /* 语义色：暖褐为主，括号/书名号带绿调呼应护眼绿底，标题深墨绿 */
+  --color-highlight-quote: #9c4a2f;
+  --color-highlight-quote-single: #a86c22;
+  --color-highlight-bracket: #4e7040;
+  --color-highlight-square-bracket: #8a3b28;
+  --color-highlight-hollow-bracket: #6d4a58;
+  --color-highlight-book: #3d6b57;
+  --color-highlight-bold-bracket: #8f6a22;
+  --color-title-level1: #2f5533;
+  --color-title-level2: #406742;
+  --color-title-level3: #517851;
 }
 
 .reader-container[data-reader-theme="sepia"] {
@@ -1535,6 +1590,17 @@ body.dark-mode .pretty-link:hover {
   --color-btn-active: #8A7854;
   --color-btn-hover: #A08C64;
   --color-speech-highlight: rgba(138, 120, 84, 0.16);
+  /* 暖棕系语义色：整体暖化，书名号保留低饱和灰蓝作冷调锚点维持区分度 */
+  --color-highlight-quote: #9c4a2f;
+  --color-highlight-quote-single: #b07428;
+  --color-highlight-bracket: #6b6338;
+  --color-highlight-square-bracket: #8a3b28;
+  --color-highlight-hollow-bracket: #7a4a52;
+  --color-highlight-book: #4f6270;
+  --color-highlight-bold-bracket: #9a6b28;
+  --color-title-level1: #5c4020;
+  --color-title-level2: #6d4f2a;
+  --color-title-level3: #7d6038;
 }
 
 .reader-container[data-reader-theme="gray"] {
@@ -1551,6 +1617,17 @@ body.dark-mode .pretty-link:hover {
   --color-btn-active: #5A6D77;
   --color-btn-hover: #6E828D;
   --color-speech-highlight: rgba(90, 109, 119, 0.16);
+  /* 冷调低饱和语义色：呼应青灰底，双引号保留暖红棕作暖锚点维持区分 */
+  --color-highlight-quote: #96453a;
+  --color-highlight-quote-single: #9a6a30;
+  --color-highlight-bracket: #2f5c66;
+  --color-highlight-square-bracket: #8c4038;
+  --color-highlight-hollow-bracket: #5f4a70;
+  --color-highlight-book: #2f4f7a;
+  --color-highlight-bold-bracket: #8a6a32;
+  --color-title-level1: #23404e;
+  --color-title-level2: #34536a;
+  --color-title-level3: #456478;
 }
 
 .reader-container[data-reader-theme="night"] {
@@ -1582,6 +1659,10 @@ body.dark-mode .pretty-link:hover {
 .reader-container[data-reader-theme] {
   background: var(--color-bg-primary);
   transition: background 0.2s ease;
+  /* 这条规则特异度 (0,2,0) 高于上面的 .reader-container，
+     background 简写会重置 background-image，所以噪点必须在这里补回。 */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
+  background-repeat: repeat;
 }
 
 /* ============================================

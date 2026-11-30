@@ -1,94 +1,153 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 120" width="100%" height="100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 120" width="100%" height="100%" role="img" aria-label="全文完">
   <defs>
-    <!-- 文字渐变（流光效果） -->
-    <linearGradient id="textGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#4a0080"/>
-      <stop offset="25%" stop-color="#e94560"/>
-      <stop offset="50%" stop-color="#ffd700"/>
-      <stop offset="75%" stop-color="#e94560"/>
-      <stop offset="100%" stop-color="#4a0080"/>
-      <animate attributeName="x1" from="-1" to="1" dur="3s" repeatCount="indefinite"/>
-      <animate attributeName="x2" from="0" to="2" dur="3s" repeatCount="indefinite"/>
+    <!-- 背景透明：只保留草坡与景物，让页面背景透出来 -->
+    <!-- 远草坡：中间低、两边高，给标题留出空白 -->
+    <linearGradient id="grassFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b2cc7e"/>
+      <stop offset="100%" stop-color="#9cbb68"/>
     </linearGradient>
-    
-    <filter id="glow">
-      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-      <feMerge>
-        <feMergeNode in="coloredBlur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    
-    <filter id="neon">
-      <feGaussianBlur stdDeviation="2" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
+
+    <!-- 近草坡 -->
+    <linearGradient id="grassNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#87a955"/>
+      <stop offset="100%" stop-color="#6f9442"/>
+    </linearGradient>
+
+    <!-- 落叶：颜色由 use 的 color 决定（currentColor） -->
+    <g id="leaf">
+      <path d="M0,0 C6,-9 20,-9 27,0 C20,9 6,9 0,0 Z" fill="currentColor"/>
+      <path d="M3,0 L24,0" stroke="#5a3b1f" stroke-opacity="0.28" stroke-width="0.9" fill="none"/>
+      <path d="M12,0 L18,-5 M12,0 L18,5" stroke="#5a3b1f" stroke-opacity="0.2" stroke-width="0.7" fill="none"/>
+    </g>
+
+    <!-- 一簇小草 -->
+    <g id="grass" fill="currentColor">
+      <path d="M0,0 Q-4,-14 -11,-24 Q-3,-16 -1,-3 Z"/>
+      <path d="M0,0 Q0,-20 -2,-32 Q4,-18 2,-2 Z"/>
+      <path d="M0,0 Q5,-16 13,-26 Q7,-14 3,-2 Z"/>
+      <path d="M0,0 Q-9,-8 -17,-13 Q-9,-6 -2,-1 Z"/>
+      <path d="M0,0 Q9,-8 17,-13 Q9,-6 2,-1 Z"/>
+    </g>
+
+    <!-- 小雏菊 -->
+    <g id="flower">
+      <circle cx="0" cy="-5.5" r="3.4" fill="#fffdf6"/>
+      <circle cx="5.2" cy="-1.7" r="3.4" fill="#fffdf6"/>
+      <circle cx="3.2" cy="4.4" r="3.4" fill="#fffdf6"/>
+      <circle cx="-3.2" cy="4.4" r="3.4" fill="#fffdf6"/>
+      <circle cx="-5.2" cy="-1.7" r="3.4" fill="#fffdf6"/>
+      <circle cx="0" cy="0" r="2.3" fill="#e6b43c"/>
+    </g>
+
+    <!-- 标题柔和投影 -->
+    <filter id="soft" x="-20%" y="-40%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#7a6240" flood-opacity="0.28"/>
     </filter>
   </defs>
-  
-  <!-- 背景：完全透明，让页面背景透出来 -->
-  <!-- 不加 rect，或者加 fill="transparent" -->
-  
-  <!-- 左侧装饰星 -->
-  <g filter="url(#glow)">
-    <text x="80" y="68" font-size="24" fill="#ffd700" text-anchor="middle" opacity="0.8">
-      ⭐
-      <animate attributeName="opacity" values="0.4;1;0.4" dur="1.5s" repeatCount="indefinite"/>
-    </text>
+
+  <!-- 两层起伏草坡（背景全透明，让页面背景透出来） -->
+  <path d="M0,86 C120,70 210,96 340,92 C470,88 540,104 640,95 C750,85 830,72 900,82 L900,120 L0,120 Z" fill="url(#grassFar)"/>
+  <path d="M0,106 C150,95 270,113 430,108 C590,103 710,116 900,103 L900,120 L0,120 Z" fill="url(#grassNear)"/>
+
+  <!-- 两侧草丛，框住中间标题 -->
+  <g color="#6f9442">
+    <use href="#grass" transform="translate(70,104) scale(1.05)"/>
+    <use href="#grass" transform="translate(118,100) scale(0.8)"/>
+    <use href="#grass" transform="translate(165,108) scale(0.95)"/>
+    <use href="#grass" transform="translate(830,104) scale(1.05)"/>
+    <use href="#grass" transform="translate(782,100) scale(0.8)"/>
+    <use href="#grass" transform="translate(735,108) scale(0.95)"/>
   </g>
-  
-  <!-- 右侧装饰星 -->
-  <g filter="url(#glow)">
-    <text x="820" y="68" font-size="24" fill="#ffd700" text-anchor="middle" opacity="0.8">
-      ⭐
-      <animate attributeName="opacity" values="1;0.4;1" dur="1.5s" repeatCount="indefinite"/>
-    </text>
+  <g color="#87a955">
+    <use href="#grass" transform="translate(92,110) scale(0.7)"/>
+    <use href="#grass" transform="translate(145,112) scale(0.65)"/>
+    <use href="#grass" transform="translate(808,110) scale(0.7)"/>
+    <use href="#grass" transform="translate(755,112) scale(0.65)"/>
   </g>
-  
-  <!-- 左侧飘浮小星 -->
-  <text x="50" y="50" font-size="12" fill="#e94560" opacity="0.6">
-    ✦
-    <animate attributeName="y" values="50;45;50" dur="2s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0.6;0.2;0.6" dur="2s" repeatCount="indefinite"/>
-  </text>
-  
-  <text x="110" y="85" font-size="10" fill="#ffd700" opacity="0.5">
-    ✦
-    <animate attributeName="y" values="85;78;85" dur="2.5s" repeatCount="indefinite"/>
-  </text>
-  
-  <!-- 右侧飘浮小星 -->
-  <text x="850" y="45" font-size="12" fill="#e94560" opacity="0.6">
-    ✦
-    <animate attributeName="y" values="45;38;45" dur="2.2s" repeatCount="indefinite"/>
-  </text>
-  
-  <text x="780" y="80" font-size="10" fill="#ffd700" opacity="0.5">
-    ✦
-    <animate attributeName="y" values="80;73;80" dur="1.8s" repeatCount="indefinite"/>
-  </text>
-  
-  <!-- 主标题（带流光和光晕） -->
-  <g filter="url(#neon)">
-    <text x="450" y="72" font-family="Georgia, 'Times New Roman', serif" font-size="48" 
-          font-weight="bold" fill="url(#textGrad)" text-anchor="middle" letter-spacing="20">
-      🔸 全 文 完 🔸
-    </text>
+
+  <!-- 点缀几朵小雏菊 -->
+  <use href="#flower" transform="translate(100,92) scale(0.9)"/>
+  <use href="#flower" transform="translate(150,100) scale(0.7)"/>
+  <use href="#flower" transform="translate(800,92) scale(0.9)"/>
+  <use href="#flower" transform="translate(750,100) scale(0.7)"/>
+
+  <!-- 草地上散落的落叶：远坡几片、近坡一堆，错落分布 -->
+  <g color="#e2ad4e"><use href="#leaf" transform="translate(330,99) rotate(-18) scale(0.55)"/></g>
+  <g color="#c25e2e"><use href="#leaf" transform="translate(565,101) rotate(22) scale(0.5)"/></g>
+  <g color="#d98a3d"><use href="#leaf" transform="translate(190,110) rotate(-12) scale(0.85)"/></g>
+  <g color="#c25e2e"><use href="#leaf" transform="translate(230,114) rotate(25) scale(0.7)"/></g>
+  <g color="#e2ad4e"><use href="#leaf" transform="translate(272,117) rotate(-30) scale(0.6)"/></g>
+  <g color="#d98a3d"><use href="#leaf" transform="translate(315,111) rotate(8) scale(0.75)"/></g>
+  <g color="#c25e2e"><use href="#leaf" transform="translate(360,116) rotate(-20) scale(0.6)"/></g>
+  <g color="#e2ad4e"><use href="#leaf" transform="translate(540,115) rotate(15) scale(0.65)"/></g>
+  <g color="#d98a3d"><use href="#leaf" transform="translate(585,112) rotate(-25) scale(0.8)"/></g>
+  <g color="#c25e2e"><use href="#leaf" transform="translate(630,117) rotate(30) scale(0.6)"/></g>
+  <g color="#e2ad4e"><use href="#leaf" transform="translate(672,111) rotate(-14) scale(0.75)"/></g>
+  <g color="#d98a3d"><use href="#leaf" transform="translate(715,115) rotate(20) scale(0.65)"/></g>
+
+  <!-- 空中飘落的叶子：轻微摇摆 + 旋转，呼应原版的灵动感 -->
+  <g transform="translate(280,40)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-6; 8,8; 0,-6" dur="5.5s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="-14;16;-14" dur="5.5s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.9)" color="#d98a3d"/>
+      </g>
+    </g>
   </g>
-  
-  <!-- 副标题（淡入淡出） -->
-  <text x="450" y="100" font-family="Arial, sans-serif" font-size="11" 
-        fill="#888" text-anchor="middle" letter-spacing="6" opacity="0">
-    🔹 — 感 谢 阅 读 — 🔹
-    <animate attributeName="opacity" values="0;0.8;0.8;0" dur="4s" repeatCount="indefinite"/>
-  </text>
-  
-  <!-- 装饰横线（中间，带流光） -->
-  <line x1="200" y1="85" x2="700" y2="85" stroke="url(#textGrad)" stroke-width="1.5" 
-        stroke-dasharray="300" stroke-dashoffset="300" opacity="0.5">
-    <animate attributeName="stroke-dashoffset" from="300" to="0" dur="1s" fill="freeze"/>
-  </line>
+  <g transform="translate(620,32)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-4; -7,9; 0,-4" dur="6.5s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="18;-12;18" dur="6.5s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.75)" color="#c25e2e"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(700,24)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-3; 5,7; 0,-3" dur="7s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="-10;12;-10" dur="7s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.6)" color="#e2ad4e"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(205,30)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-5; 6,8; 0,-5" dur="6.2s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="16;-14;16" dur="6.2s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.7)" color="#e2ad4e"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(580,18)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-4; -6,8; 0,-4" dur="7.4s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="-18;14;-18" dur="7.4s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.65)" color="#c25e2e"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(775,26)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-3; -5,7; 0,-3" dur="5.8s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="12;-16;12" dur="5.8s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.8)" color="#d98a3d"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- 主标题：深棕填充 + 奶油白描边，透明背景下浅/深色主题都能读 -->
+  <text x="450" y="62" font-family="'Kaiti SC','STKaiti','KaiTi','楷体',serif" font-size="46" font-weight="bold"
+        fill="#57472c" stroke="#fffaf0" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke fill"
+        text-anchor="middle" letter-spacing="16" filter="url(#soft)">全 文 完</text>
+
+  <!-- 副标题：同样描边，字小所以描边细一些 -->
+  <text x="450" y="86" font-family="'Kaiti SC','STKaiti','KaiTi','楷体',serif" font-size="14"
+        fill="#5c4d30" stroke="#fffaf0" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill"
+        text-anchor="middle" letter-spacing="10">· 感谢阅读 ·</text>
 </svg>

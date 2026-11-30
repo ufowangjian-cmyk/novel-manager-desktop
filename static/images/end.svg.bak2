@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 120" width="100%" height="100%" role="img" aria-label="全文完">
+  <defs>
+    <!-- 天空：暖奶油色渐变 -->
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffaf0"/>
+      <stop offset="55%" stop-color="#fbf2dc"/>
+      <stop offset="100%" stop-color="#f2e8c9"/>
+    </linearGradient>
+
+    <!-- 远草坡：中间低、两边高，给标题留出空白 -->
+    <linearGradient id="grassFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b2cc7e"/>
+      <stop offset="100%" stop-color="#9cbb68"/>
+    </linearGradient>
+
+    <!-- 近草坡 -->
+    <linearGradient id="grassNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#87a955"/>
+      <stop offset="100%" stop-color="#6f9442"/>
+    </linearGradient>
+
+    <!-- 落叶：颜色由 use 的 color 决定（currentColor） -->
+    <g id="leaf">
+      <path d="M0,0 C6,-9 20,-9 27,0 C20,9 6,9 0,0 Z" fill="currentColor"/>
+      <path d="M3,0 L24,0" stroke="#5a3b1f" stroke-opacity="0.28" stroke-width="0.9" fill="none"/>
+      <path d="M12,0 L18,-5 M12,0 L18,5" stroke="#5a3b1f" stroke-opacity="0.2" stroke-width="0.7" fill="none"/>
+    </g>
+
+    <!-- 一簇小草 -->
+    <g id="grass" fill="currentColor">
+      <path d="M0,0 Q-4,-14 -11,-24 Q-3,-16 -1,-3 Z"/>
+      <path d="M0,0 Q0,-20 -2,-32 Q4,-18 2,-2 Z"/>
+      <path d="M0,0 Q5,-16 13,-26 Q7,-14 3,-2 Z"/>
+      <path d="M0,0 Q-9,-8 -17,-13 Q-9,-6 -2,-1 Z"/>
+      <path d="M0,0 Q9,-8 17,-13 Q9,-6 2,-1 Z"/>
+    </g>
+
+    <!-- 小雏菊 -->
+    <g id="flower">
+      <circle cx="0" cy="-5.5" r="3.4" fill="#fffdf6"/>
+      <circle cx="5.2" cy="-1.7" r="3.4" fill="#fffdf6"/>
+      <circle cx="3.2" cy="4.4" r="3.4" fill="#fffdf6"/>
+      <circle cx="-3.2" cy="4.4" r="3.4" fill="#fffdf6"/>
+      <circle cx="-5.2" cy="-1.7" r="3.4" fill="#fffdf6"/>
+      <circle cx="0" cy="0" r="2.3" fill="#e6b43c"/>
+    </g>
+
+    <!-- 标题柔和投影 -->
+    <filter id="soft" x="-20%" y="-40%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#7a6240" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- 画布：一张暖色田园小卡片，浅色/深色阅读主题下都清晰 -->
+  <rect x="0" y="0" width="900" height="120" rx="16" fill="url(#sky)"/>
+
+  <!-- 两层起伏草坡 -->
+  <path d="M0,86 C120,70 210,96 340,92 C470,88 540,104 640,95 C750,85 830,72 900,82 L900,120 L0,120 Z" fill="url(#grassFar)"/>
+  <path d="M0,106 C150,95 270,113 430,108 C590,103 710,116 900,103 L900,120 L0,120 Z" fill="url(#grassNear)"/>
+
+  <!-- 两侧草丛，框住中间标题 -->
+  <g color="#6f9442">
+    <use href="#grass" transform="translate(70,104) scale(1.05)"/>
+    <use href="#grass" transform="translate(118,100) scale(0.8)"/>
+    <use href="#grass" transform="translate(165,108) scale(0.95)"/>
+    <use href="#grass" transform="translate(830,104) scale(1.05)"/>
+    <use href="#grass" transform="translate(782,100) scale(0.8)"/>
+    <use href="#grass" transform="translate(735,108) scale(0.95)"/>
+  </g>
+  <g color="#87a955">
+    <use href="#grass" transform="translate(92,110) scale(0.7)"/>
+    <use href="#grass" transform="translate(145,112) scale(0.65)"/>
+    <use href="#grass" transform="translate(808,110) scale(0.7)"/>
+    <use href="#grass" transform="translate(755,112) scale(0.65)"/>
+  </g>
+
+  <!-- 点缀几朵小雏菊 -->
+  <use href="#flower" transform="translate(100,92) scale(0.9)"/>
+  <use href="#flower" transform="translate(150,100) scale(0.7)"/>
+  <use href="#flower" transform="translate(800,92) scale(0.9)"/>
+  <use href="#flower" transform="translate(750,100) scale(0.7)"/>
+
+  <!-- 草地上散落的落叶 -->
+  <g color="#d98a3d"><use href="#leaf" transform="translate(210,110) rotate(-12) scale(0.85)"/></g>
+  <g color="#c25e2e"><use href="#leaf" transform="translate(255,114) rotate(25) scale(0.7)"/></g>
+  <g color="#e2ad4e"><use href="#leaf" transform="translate(660,112) rotate(-28) scale(0.8)"/></g>
+  <g color="#d98a3d"><use href="#leaf" transform="translate(610,115) rotate(15) scale(0.65)"/></g>
+
+  <!-- 空中飘落的叶子：轻微摇摆 + 旋转，呼应原版的灵动感 -->
+  <g transform="translate(280,40)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-6; 8,8; 0,-6" dur="5.5s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="-14;16;-14" dur="5.5s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.9)" color="#d98a3d"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(620,32)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-4; -7,9; 0,-4" dur="6.5s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="18;-12;18" dur="6.5s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.75)" color="#c25e2e"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(700,24)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-3; 5,7; 0,-3" dur="7s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="-10;12;-10" dur="7s" repeatCount="indefinite"/>
+        <use href="#leaf" transform="scale(0.6)" color="#e2ad4e"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- 主标题 -->
+  <text x="450" y="62" font-family="'Kaiti SC','STKaiti','KaiTi','楷体',serif" font-size="46" font-weight="bold"
+        fill="#57472c" text-anchor="middle" letter-spacing="16" filter="url(#soft)">全 文 完</text>
+
+  <!-- 副标题 -->
+  <text x="450" y="86" font-family="'Kaiti SC','STKaiti','KaiTi','楷体',serif" font-size="14"
+        fill="#7a6a44" text-anchor="middle" letter-spacing="10">· 感谢阅读 ·</text>
+</svg>

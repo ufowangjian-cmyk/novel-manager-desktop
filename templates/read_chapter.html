@@ -219,9 +219,20 @@
             {# 返回列表走统一出口：页码/筛选/排序一起重建 #}
             <a href="{{ list_back_url() }}"
                 class="reader-ic" title="返回列表" aria-label="返回列表">🔙</a>
-            {# 顶栏中部显示当前章节名（原为书名）。全文阅读模式下 current_chapter.text 即「全文阅读」，
-               非虚拟章节无匹配时后端已兜底到第一章，这里再兜底一次避免顶栏空白。 #}
-            {% set _chapter_label = '全文阅读' if is_virtual_chapter else (current_chapter.text if current_chapter else '正文') %}
+            {# 顶栏中部显示当前章节的上一级标题（如「第一卷」）；
+               没有上级层级（章节本身就是最高级 / 只有一级标题）时显示书名。
+               全文阅读模式下仍显示「全文阅读」。与 NAS 版同一逻辑。 #}
+            {% if is_virtual_chapter %}
+            {% set _chapter_label = '全文阅读' %}
+            {% else %}
+            {% set _ns = namespace(label=title) %}
+            {% for ch in all_chapters %}
+                {% if current_chapter and ch.level < current_chapter.level and ch.line_number <= current_chapter.line_number %}
+                    {% set _ns.label = ch.text %}
+                {% endif %}
+            {% endfor %}
+            {% set _chapter_label = _ns.label %}
+            {% endif %}
             <span class="reader-book-title" title="{{ _chapter_label }}">{{ _chapter_label }}</span>
             <div class="reader-top-actions">
                 <a href="{{ url_for('novel_detail', file_path=file_path, page=back_page, search=search_text, author=search_author, tag=search_tag, site=search_site, sort=sort_by, order=sort_order) }}"
