@@ -48,9 +48,9 @@
                     <div class="meta-item">
                         🌐
                         {% if link %}
+                        {# 可点样式走 .meta-site-link（无下划线，文字后带「>」），与作者链接统一 #}
                         <a href="{% if not link.startswith('http://') and not link.startswith('https://') %}https://{% endif %}{{ link }}"
-                            target="_blank" rel="noopener noreferrer"
-                            style="color: inherit; text-decoration: underline; text-underline-offset: 2px;">
+                            target="_blank" rel="noopener noreferrer" class="meta-site-link">
                             {{ site }}
                         </a>
                         {% else %}

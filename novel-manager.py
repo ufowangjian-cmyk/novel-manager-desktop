@@ -1965,7 +1965,8 @@ def _extract_chapter_candidates(content):
     就是目录里会出现的那些行；正文中顺带写到的「第三章」只要不在行首
     就不会进候选，和分章口径保持一致。
 
-    返回 [(行号, 整行文本, 标题词, 标题词后剩余字数)]。
+    返回 [(行号, 整行文本, 标题词, 标题词后剩余字数, 级别)]。
+    级别：1=册/卷部，2=章/篇/番外等裸词，3=节/回/目/幕。
     """
     out = []
     for lineno, raw in enumerate(content.split('\n'), 1):
@@ -1978,17 +1979,20 @@ def _extract_chapter_candidates(content):
             continue
         head = ''
         rest_len = 0
+        level = 2
         for lv in (1, 2, 3):
             m = _CH_HEAD_RES[lv].match(t)
             if m:
                 head = m.group(0).strip()
                 rest_len = len(t[m.end():].strip(_CH_HEAD_SEP))
+                level = lv
                 break
-        out.append((lineno, t, head, rest_len))
+        out.append((lineno, t, head, rest_len, level))
     return out
 
 
-def detect_chapter_layout_issues(content, max_items=20, rest_limit=None, stats=None):
+def detect_chapter_layout_issues(content, max_items=20, rest_limit=None,
+                                 rest_limits=None, stats=None):
     """找出「章节标题和正文写在同一行」的疑似排版问题。
 
     两步走，不再有「每本只扫前 N 行」的上限：
@@ -2000,20 +2004,33 @@ def detect_chapter_layout_issues(content, max_items=20, rest_limit=None, stats=N
     （20 万行上限），两者同一量级，全量体检不会因此慢一个档次。
     早期设行数上限是怕慢，代价是书尾的排版问题一律漏报，不划算。
 
-    rest_limit 默认 _CH_REST_LIMIT（30 字），由前端高级设置传入，
-    范围在 _clamp_layout_opts 里夹紧。
+    rest_limit 默认 _CH_REST_LIMIT（30 字），三级标题共用一个阈值，
+    由前端高级设置传入，范围在 _clamp_layout_opts 里夹紧。
+    rest_limits 可传 {'lv1': n, 'lv2': n, 'lv3': n} 按标题级别分别设限：
+      lv1=册/卷部，lv2=章/篇/番外等裸词，lv3=节/回/目/幕；
+    某级没传或非法时回落到 rest_limit。裸词标题按 lv2 的阈值算。
 
-    返回 [{'line', 'head', 'rest_len', 'text', 'reason'}]，最多 max_items 条。
+    返回 [{'line', 'head', 'rest_len', 'level', 'text', 'reason'}]，最多 max_items 条。
     stats 传入 dict 时回填 {'chapter_count': 识别到的章节候选数}，供前端展示
     「全书识别 N 个章节」，解释为什么没报问题。
     """
-    limit = rest_limit if isinstance(rest_limit, int) and rest_limit > 0 else _CH_REST_LIMIT
+    base = rest_limit if isinstance(rest_limit, int) and rest_limit > 0 else _CH_REST_LIMIT
+
+    def _limit_for(key):
+        if isinstance(rest_limits, dict):
+            v = rest_limits.get(key)
+            if isinstance(v, int) and v > 0:
+                return v
+        return base
+
+    limits = {1: _limit_for('lv1'), 2: _limit_for('lv2'), 3: _limit_for('lv3')}
     candidates = _extract_chapter_candidates(content)
     if isinstance(stats, dict):
         stats['chapter_count'] = len(candidates)
     problems = []
     total_found = 0
-    for lineno, t, head, rest_len in candidates:
+    for lineno, t, head, rest_len, level in candidates:
+        limit = limits.get(level, _CH_REST_LIMIT)
         if head in _BARE_CH_TITLES:
             # 裸词（番外/后记/尾声/引子/前言…）后面带文字本身就是常见标题写法，
             # 「番外小剧场（5）LOL同人剧NBOL」「后记 二〇一五年冬」都不是排版问题。
@@ -2041,6 +2058,7 @@ def detect_chapter_layout_issues(content, max_items=20, rest_limit=None, stats=N
                 'line': lineno,
                 'head': head,
                 'rest_len': rest_len,
+                'level': level,
                 'text': t,
                 'reason': '、'.join(reason),
             })
@@ -6500,10 +6518,10 @@ def detect_media_issues(file_path, media_type='all'):
     
     filename = os.path.basename(file_path)
     image_folder = get_image_folder_for_novel(filename)
-    
-    if not image_folder:
-        return result
-    
+
+    # ⚠️ 即使没有配图文件夹也要往下走：文本里有 [audio:]/[img:] 等标识
+    # 但文件夹不存在（或文件夹里没有对应文件）本身就是问题，直接 return 会漏报。
+
     media_config = {
         'image': {
             'extensions': {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svg'},
@@ -6521,31 +6539,29 @@ def detect_media_issues(file_path, media_type='all'):
             'display_name': '音频'
         }
     }
-    
+
     if media_type != 'all' and media_type in media_config:
         media_config = {media_type: media_config[media_type]}
-    
+
     try:
         content = read_file_with_encoding(file_path)
     except Exception as e:
         print(f"⚠️ 读取文件失败 {file_path}: {e}")
         return result
-    
+
     for mtype, config in media_config.items():
         media_files = []
-        for f in os.listdir(image_folder):
-            ext = os.path.splitext(f)[1].lower()
-            if ext in config['extensions']:
-                name_without_ext = os.path.splitext(f)[0]
-                media_files.append({
-                    'filename': f,
-                    'number': name_without_ext,
-                    'path': os.path.join(image_folder, f)
-                })
-        
-        if not media_files:
-            continue
-        
+        if image_folder and os.path.isdir(image_folder):
+            for f in os.listdir(image_folder):
+                ext = os.path.splitext(f)[1].lower()
+                if ext in config['extensions']:
+                    name_without_ext = os.path.splitext(f)[0]
+                    media_files.append({
+                        'filename': f,
+                        'number': name_without_ext,
+                        'path': os.path.join(image_folder, f)
+                    })
+
         media_numbers = {f['number'] for f in media_files}
         
         markers_raw = []
@@ -7781,8 +7797,13 @@ def _clamp_layout_opts(opts):
             return default
         return max(low, min(high, val))
 
+    rest = as_int('rest_limit', _CH_REST_LIMIT, 10, 200)
     return {
-        'rest_limit': as_int('rest_limit', _CH_REST_LIMIT, 10, 200),
+        'rest_limit': rest,
+        # 三级标题各自的阈值；前端没传时沿用统一的 rest_limit
+        'rest_limit_lv1': as_int('rest_limit_lv1', rest, 10, 200),
+        'rest_limit_lv2': as_int('rest_limit_lv2', rest, 10, 200),
+        'rest_limit_lv3': as_int('rest_limit_lv3', rest, 10, 200),
     }
 
 
@@ -7797,11 +7818,13 @@ def normalize_chapter_checks(raw):
     return picked or list(CHAPTER_CHECK_KEYS)
 
 
-def check_chapter_layout(file_path, rest_limit=None, checks=None):
+def check_chapter_layout(file_path, rest_limit=None, checks=None, rest_limits=None):
     """章节检测：单本书的排版问题 + 序号缺号/重号。
 
     checks 决定跑哪几项：'layout'（标题正文同行）、'missing'（缺号/重号）。
     为空表示全跑，兼容老调用。
+    rest_limits 传 _clamp_layout_opts 的结果（含 rest_limit_lv1/2/3），
+    三级标题分别按各自阈值判「标题正文同行」。
     返回结构刻意做窄：只带定位所需信息，不跑编码/乱码检测。
     """
     opts = _clamp_layout_opts({'rest_limit': rest_limit})
@@ -7856,7 +7879,8 @@ def check_chapter_layout(file_path, rest_limit=None, checks=None):
             # 排版检测扫全书（先提取章节候选再判合规），不再有行数上限
             layout_stats = {}
             result['problems'] = detect_chapter_layout_issues(
-                content, rest_limit=opts['rest_limit'], stats=layout_stats
+                content, rest_limit=opts['rest_limit'], rest_limits=rest_limits,
+                stats=layout_stats
             )
             result['scanned_lines'] = result['total_lines']
             result['chapter_count'] = layout_stats.get('chapter_count', 0)
@@ -8680,7 +8704,8 @@ def api_txt_chapter_check():
 
     opts = _clamp_layout_opts(data.get('chapter_layout'))
     checks = normalize_chapter_checks(data.get('checks'))
-    result = check_chapter_layout(file_path, rest_limit=opts['rest_limit'], checks=checks)
+    result = check_chapter_layout(file_path, rest_limit=opts['rest_limit'],
+                                  rest_limits=opts, checks=checks)
     result['title'] = _novel_title_for_path(file_path)
     result['problem_count'] = len(result['problems'])
     result['missing_count'] = (result.get('missing') or {}).get('gap_count', 0)
@@ -8688,7 +8713,7 @@ def api_txt_chapter_check():
     return jsonify({'success': True, 'result': result})
 
 
-def run_chapter_scan_all_task(task_id, rest_limit=None, checks=None):
+def run_chapter_scan_all_task(task_id, rest_limit=None, checks=None, rest_limits=None):
     """后台执行全量章节检测（排版 + 缺号）。"""
     lock = _CrossProcessLock(CHAPTER_SCAN_LOCK_FILE)
     lock.acquire()
@@ -8714,7 +8739,8 @@ def run_chapter_scan_all_task(task_id, rest_limit=None, checks=None):
 
         for novel in novels:
             file_path = novel.get('file_path')
-            row = check_chapter_layout(file_path, rest_limit=rest_limit, checks=checks)
+            row = check_chapter_layout(file_path, rest_limit=rest_limit,
+                                       rest_limits=rest_limits, checks=checks)
             checked += 1
 
             row['problem_count'] = len(row['problems'])
@@ -8772,7 +8798,7 @@ def api_txt_chapter_scan_all():
     task_id = create_background_task('chapter_scan_all', message='准备检测章节...')
     threading.Thread(
         target=run_chapter_scan_all_task,
-        args=(task_id, opts['rest_limit'], checks),
+        args=(task_id, opts['rest_limit'], checks, opts),
         daemon=True
     ).start()
     return jsonify({'success': True, 'task_id': task_id})

@@ -821,12 +821,18 @@
         <div class="check-items-bar" id="layoutOptsBar">
             <span class="check-items-label">⚙️ 排版参数</span>
             <span class="layout-opts">
-                <span class="check-items-hint">标题词后超过</span>
-                <input type="number" id="layoutRestLimit" class="layout-num" value="30" min="10" max="200"
-                       title="标题词后面剩多少字才算「标题和正文写在同一行」">
+                <span class="check-items-hint" title="册 / 卷 / 部">一级超过</span>
+                <input type="number" id="layoutRestLimitLv1" class="layout-num" value="30" min="10" max="200"
+                       title="一级标题（第X册/卷/部）后面剩多少字才算「标题和正文写在同一行」">
+                <span class="check-items-hint" title="章 / 篇 / 序章 / 番外等">二级超过</span>
+                <input type="number" id="layoutRestLimitLv2" class="layout-num" value="30" min="10" max="200"
+                       title="二级标题（第X章/篇、序章/番外/后记等裸词）后面剩多少字才算「标题和正文写在同一行」">
+                <span class="check-items-hint" title="节 / 回 / 目 / 幕">三级超过</span>
+                <input type="number" id="layoutRestLimitLv3" class="layout-num" value="30" min="10" max="200"
+                       title="三级标题（第X节/回/目/幕）后面剩多少字才算「标题和正文写在同一行」">
                 <span class="check-items-hint">字判为问题</span>
             </span>
-            <span class="check-items-hint">真章节标题极少超过 30 字，调小会误报、调大会漏报；已按全书章节逐条检查</span>
+            <span class="check-items-hint">真标题极少超过 30 字，调小会误报、调大会漏报；三级阈值可分别设置，比如三级标题（节/回）普遍偏短，可以调小查得更细</span>
         </div>
 
         <!-- 控制栏 -->
@@ -897,10 +903,19 @@
         const OPTS_KEY = 'nm_chapter_scan_opts';
 
         function chapterLayoutOpts() {
-            const restEl = document.getElementById('layoutRestLimit');
-            const rest = restEl ? parseInt(restEl.value, 10) : NaN;
+            function num(id) {
+                const el = document.getElementById(id);
+                const v = el ? parseInt(el.value, 10) : NaN;
+                return isNaN(v) ? 30 : Math.max(10, Math.min(200, v));
+            }
+            const lv1 = num('layoutRestLimitLv1');
+            const lv2 = num('layoutRestLimitLv2');
+            const lv3 = num('layoutRestLimitLv3');
             return {
-                rest_limit: isNaN(rest) ? 30 : rest
+                rest_limit: lv2,            // 兼容旧字段：以二级（章/篇）为准
+                rest_limit_lv1: lv1,
+                rest_limit_lv2: lv2,
+                rest_limit_lv3: lv3
             };
         }
 
@@ -919,7 +934,7 @@
             const bar = document.getElementById('layoutOptsBar');
             const on = chapterChecks().indexOf('layout') >= 0;
             if (bar) bar.classList.toggle('is-off', !on);
-            ['layoutRestLimit'].forEach(function (id) {
+            ['layoutRestLimitLv1', 'layoutRestLimitLv2', 'layoutRestLimitLv3'].forEach(function (id) {
                 const el = document.getElementById(id);
                 if (el) el.disabled = !on;
             });
@@ -945,8 +960,16 @@
                 saved = JSON.parse(localStorage.getItem(OPTS_KEY) || 'null');
             } catch (e) { }
             if (saved && typeof saved === 'object') {
-                const restEl = document.getElementById('layoutRestLimit');
-                if (restEl && saved.rest_limit) restEl.value = saved.rest_limit;
+                // 兼容旧存储：只有 rest_limit 时三级共用一个值
+                const legacy = saved.rest_limit;
+                [['layoutRestLimitLv1', saved.rest_limit_lv1 || legacy],
+                 ['layoutRestLimitLv2', saved.rest_limit_lv2 || legacy],
+                 ['layoutRestLimitLv3', saved.rest_limit_lv3 || legacy]
+                ].forEach(function (pair) {
+                    const el = document.getElementById(pair[0]);
+                    const v = parseInt(pair[1], 10);
+                    if (el && !isNaN(v)) el.value = v;
+                });
                 if (Array.isArray(saved.checks)) {
                     const layoutEl = document.getElementById('chkLayout');
                     const missingEl = document.getElementById('chkMissing');
@@ -1222,7 +1245,7 @@
                         <h3>没有发现章节结构问题</h3>
                         <p>本次检查了：${names.join(' + ') || '（未选择项目）'}</p>
                         <p style="font-size:0.85em;color:#a0aec0;margin-top:8px;">
-                            想查得更细，可以调小「标题词后超过 N 字」再扫一次
+                            想查得更细，可以把二级、三级标题的「超过 N 字」阈值调小再扫一次
                         </p>
                     </div>
                 `;
@@ -1264,10 +1287,13 @@
                             inner += '<p style="color:#48bb78;">✅ 未发现排版问题</p>';
                         } else {
                             inner += '<ul class="issue-list">' + item.problems.map(p => {
+                                const lvName = { 1: '一级', 2: '二级', 3: '三级' }[p.level];
+                                const lvBadge = lvName ? `<span class="badge" style="background:#e9d8fd;color:#553c9a;">${lvName}标题</span>` : '';
                                 return `<li class="issue-item warning">
                                     <div class="chapter-line">
                                         <div class="chapter-line-head">
                                             <strong>${lineLink(escapedPath, p.line)}</strong>
+                                            ${lvBadge}
                                             <span class="badge badge-warning">词后 ${p.rest_len} 字</span>
                                             <span style="opacity:0.8;">标题词「${escapeHtml(p.head || '')}」</span>
                                         </div>
