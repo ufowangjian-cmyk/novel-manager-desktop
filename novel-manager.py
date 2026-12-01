@@ -375,8 +375,24 @@ logging.getLogger('werkzeug').setLevel(logging.WARNING)
 
 
 # ===== 自定义访问日志（每次请求记录 方法/路径/状态码/耗时/IP）=====
-# 排除：静态资源、高频轮询(扫描进度)、日志页自身（避免刷屏）
-_ACCESS_LOG_EXCLUDES = ('/static/', '/api/scan_progress', '/logs', '/logs/download', '/favicon.ico')
+# 2026-12-01 规则简化：只记「有信息量」的请求，纯读接口一律不记，不再逐个加名单。
+#   - GET 且返回 JSON 的数据读取（/config/get、/api/*、轮询等，不管理路径怎么命名）→ 不记
+#   - GET 返回 HTML 的才是真·打开页面 → 记
+#   - POST 等写操作 → 照常记
+#   - 出错(≥400) → 必记，升为 WARNING
+_ACCESS_LOG_EXCLUDES = ('/static/', '/logs', '/logs/download', '/favicon.ico')
+
+
+def _is_access_log_noise(path, method, response):
+    if path.startswith(_ACCESS_LOG_EXCLUDES):
+        return True
+    # 出错的请求永远要记，不静音
+    if response.status_code >= 400:
+        return False
+    # 成功的 GET 里，返回 JSON 的都是数据读取（项目接口前缀不统一，不能按 /api/ 判断）
+    if method == 'GET' and response.mimetype == 'application/json':
+        return True
+    return False
 
 @app.before_request
 def _log_request_start():
@@ -386,12 +402,14 @@ def _log_request_start():
 def log_request(response):
     try:
         path = request.path
-        if not path.startswith(_ACCESS_LOG_EXCLUDES):
+        if not _is_access_log_noise(path, request.method, response):
             duration_ms = int((time.time() - getattr(g, 'request_start', time.time())) * 1000)
-            logger.info(
-                f"访问 {request.method} {path} -> {response.status_code} "
-                f"({duration_ms}ms) IP={request.remote_addr}"
-            )
+            msg = (f"访问 {request.method} {path} -> {response.status_code} "
+                   f"({duration_ms}ms) IP={request.remote_addr}")
+            if response.status_code >= 400:
+                logger.warning(msg)
+            else:
+                logger.info(msg)
     except Exception:
         pass
     return response
