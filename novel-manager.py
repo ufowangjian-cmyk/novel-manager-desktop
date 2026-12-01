@@ -1884,8 +1884,11 @@ def is_meta_line(t):
     t = _clean_line(t)
     if not t:
         return False
+    # 2026-12-02 空格容忍：像「简介 ：【FUNY图文】…」这种词和冒号间插了半角空格的
+    # 元数据行，按去掉空格后的版本比对前缀（原始 t 仍用于其他判定）
+    t_compact = t.replace(' ', '')
     for p in _META_PREFIXES:
-        if t.startswith(p):
+        if t_compact.startswith(p):
             return True
     if _PURE_DATE_RE.match(t):
         return True
@@ -2837,10 +2840,14 @@ _INTRO_MARKERS = (
 
 
 def _match_intro_marker(t):
-    """返回 (是否是简介标记, 冒号后的内容)"""
+    """返回 (是否是简介标记, 冒号后的内容)
+
+    2026-12-02 容忍半角/全角空格插在词和冒号之间（如「简介 ：【FUNY图文】…」），
+    之前严格前缀匹配导致这类简介定位失败、整段丢失成正文预览。
+    """
     t = _clean_line(t)
     for m in _INTRO_MARKERS:
-        mt = re.match(rf'^{re.escape(m)}[：:]\s*(.*)$', t)
+        mt = re.match(rf'^{re.escape(m)}\s*[：:]\s*(.*)$', t)
         if mt:
             return True, mt.group(1).strip()
     return False, ''
@@ -2960,6 +2967,12 @@ def is_valid_intro(intro):
     ⚠️ 只看文字部分（intro_text_part）：以 [img:…] 开头的图文小说，正文全是
     「一句简述 + 多张配图」，旧逻辑拿标记行当文字算「无标点」，
     于是简介被判无效、详情页只剩预览，图片标记一并丢失。
+
+    2026-12-02 两条放宽：
+    1. 显式标记的简介直接信任——作者写了「简介：」「文案：」等标记的内容，
+       不该再被「无标点」启发式毙掉（如「【FUNY图文】MIDA-749 口是心非的下属…九野ひなの」
+       整句无标点，被降级成正文预览）。
+    2. 【…】宣传标签算有效标点——推广式简介常是「【标签】剧名 演员」结构。
     """
     if not intro or intro == '无简介':
         return False
@@ -2969,7 +2982,10 @@ def is_valid_intro(intro):
     if not text:
         # 纯图片简介（只有 [img:…] / 图片链接），没有正文可预览时也要能显示
         return True
-    return len(text) > 10 and bool(re.search(r'[，。！？；：、]', text))
+    # 显式简介标记：作者亲口说的「这是简介」，信任
+    if re.search(r'(^|\n)\s*(?:简介|内容简介|作品简介|文案|介绍|说明)\s*[：:]', text):
+        return True
+    return len(text) > 10 and bool(re.search(r'[，。！？；：、]|【[^】]+】', text))
 
 
 def _intro_section_start(lines):

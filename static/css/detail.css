@@ -1066,8 +1066,11 @@ body.dark-mode .similar-item:hover {
 
 .hero-cover {
     /* 2026-11-30 与 NAS 版同步：标题缩小后封面放大（原 96px） */
-    width: 128px;
-    aspect-ratio: 3 / 4;
+    /* 2026-12-01 高度固定、宽度随图片比例变（原 128px 宽 3:4 对应高度约 171px）。
+       比例由 JS onload 写入 --cover-aspect（夹在 0.62~1.35），默认仍是 3/4 */
+    height: 171px;
+    aspect-ratio: var(--cover-aspect, 3 / 4);
+    width: auto;
     flex: none;
     border-radius: 8px;
     overflow: hidden;
@@ -1162,7 +1165,9 @@ body.dark-mode .similar-item:hover {
     }
 
     .hero-cover {
-        width: 104px;
+        /* 2026-12-01 同步改为高度固定（原 104px 宽 3:4 对应高度约 139px），宽度随比例 */
+        height: 139px;
+        width: auto;
     }
 
     .hero-main h1 {
