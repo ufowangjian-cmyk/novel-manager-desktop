@@ -819,7 +819,8 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
     /* 两列网格：封面 108px + 信息。第二列用 minmax(0, 1fr) 而不是 1fr，
        否则超长标题/标签会把网格撑破。简介区和按钮用 grid-column 跨整行。 */
     display: grid;
-    grid-template-columns: 108px minmax(0, 1fr);
+    /* 2026-12-02 封面高度固定宽度随图片比例，列宽 auto 跟随（与 NAS 版同步） */
+    grid-template-columns: auto minmax(0, 1fr);
     column-gap: 18px;
     row-gap: 14px;
     align-items: start;
@@ -827,8 +828,11 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
 
 /* 封面：3:4 竖版，超出裁切；底图用占位图，图挂了也不会空白 */
 .random-cover {
-    width: 108px;
-    aspect-ratio: 3 / 4;
+    /* 2026-12-02 高度固定(144px=原108px宽3:4)、宽度随图片比例
+       （--cover-aspect 由 img onload 写入，夹在 0.62~1.35），默认仍 3/4 */
+    height: 144px;
+    aspect-ratio: var(--cover-aspect, 3 / 4);
+    width: auto;
     border-radius: 8px;
     overflow: hidden;
     background: var(--tool-green-card);
