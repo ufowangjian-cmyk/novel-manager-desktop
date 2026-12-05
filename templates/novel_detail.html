@@ -335,6 +335,21 @@
                 }
             }
 
+            // ===== 6. 封面点击放大（复用 viewer.min，仅详情页）=====
+            // reader-viewer.js 的 initViewerJS 是单例、且只收 data-viewer 图片，
+            // 封面另起一个独立 Viewer 实例，避免和简介查看器互相销毁。
+            var heroCoverImg = document.querySelector('.hero-cover img');
+            if (heroCoverImg && typeof Viewer !== 'undefined') {
+                new Viewer(heroCoverImg, {
+                    navbar: false,
+                    title: false,
+                    toolbar: {
+                        zoomIn: 1, zoomOut: 1, oneToOne: 1, reset: 1,
+                        rotateRight: 1, prev: 0, play: 0, next: 0
+                    }
+                });
+            }
+
         });
 
         // 简介里的图片加载完成后摘掉骨架屏（.inline-image:not(.loaded) 的绿白渐变）。
