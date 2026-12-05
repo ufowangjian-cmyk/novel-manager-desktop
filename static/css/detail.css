@@ -1522,3 +1522,11 @@ body.dark-mode .detail-grid > .detail-card:first-child {
         scrollbar-color: rgba(114, 139, 71, 0.45) transparent;
     }
 }
+
+/* ===== 简介/预览四周留白（2026-12-05）=====
+   原先 980px 以下把 .intro-content 的 padding 清成 0，文字贴着卡片边没呼吸感。
+   本机版只在电脑上看，统一补回桌面留白即可（不做手机端适配）。
+   背景仍保持透明（只是留白，不改「排在白纸上」的观感）。 */
+.intro-content {
+    padding: 24px 26px;
+}
