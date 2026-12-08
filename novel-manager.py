@@ -6772,28 +6772,75 @@ def run_media_scan_all_task(task_id, media_type):
                 'duplicate_detail': [],
             })
 
+        # ===== 1.5) 封面库检测（covers/，2026-12-08）=====
+        # 只检测「多余封面」：covers/ 里有图但找不到同名 TXT（改名/删书残留）。
+        # 有书没图不报——大部分书本来就没有封面，报了全是噪音。
+        cover_results = []
+        cover_ignored = 0
+        covers_dir = os.path.join(NOVEL_DIR, 'covers')
+        cover_exts = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
+        cover_stems = {}
+        try:
+            if os.path.isdir(covers_dir):
+                for f in os.listdir(covers_dir):
+                    stem, ext = os.path.splitext(f)
+                    if ext.lower() in cover_exts:
+                        cover_stems[stem.lower()] = os.path.join(covers_dir, f)
+        except OSError as e:
+            logger.warning(f"读取封面库失败（已跳过）: {covers_dir}: {e}")
+
+        txt_stems = {}
+        for n in novel_data:
+            fp = n.get('file_path') or ''
+            if fp and os.path.splitext(fp)[1].lower() == '.txt':
+                txt_stems.setdefault(
+                    os.path.splitext(os.path.basename(fp))[0].lower(), n)
+
+        for stem, img_path in cover_stems.items():
+            if stem in txt_stems:
+                continue
+            if _media_path_key(img_path) in ignore_keys:
+                cover_ignored += 1
+                continue
+            cover_results.append({
+                'title': os.path.basename(img_path),
+                'file_path': img_path,
+                'img_folder': covers_dir,
+                'error': 'extra_cover',
+                'message': 'covers/ 里有这张图，但找不到同名 TXT（改名或删书残留）',
+                'suggestion': '删除该图，或改名对齐书名',
+                'missing': 0,
+                'extra': 0,
+                'duplicate': 0,
+                'missing_detail': [],
+                'extra_detail': [],
+                'duplicate_detail': [],
+            })
+
         # ===== 2) 再扫有 TXT 的小说 =====
         novels = [
             n for n in list(novel_data)
             if n.get('file_path') and os.path.exists(n.get('file_path'))
         ]
 
-        total = len(novels) + len(orphans) + len(misnamed_results)
-        scanned = len(orphans) + len(misnamed_results)  # 这两类已"检查完"
+        total = len(novels) + len(orphans) + len(misnamed_results) + len(cover_results)
+        scanned = len(orphans) + len(misnamed_results) + len(cover_results)  # 这三类已"检查完"
         _parts = []
         if misnamed_results:
             _parts.append(f'{len(misnamed_results)} 个命名不规范')
         if orphan_results:
             _parts.append(f'{len(orphan_results)} 个缺少TXT')
+        if cover_results:
+            _parts.append(f'{len(cover_results)} 个封面问题')
         update_background_task(
             task_id, total=total, current=scanned,
             message=(f'发现 {"，".join(_parts)} 的配图文件夹，开始检测小说...'
                      if _parts else '正在检测媒体标记...')
         )
 
-        results = list(misnamed_results) + list(orphan_results)
+        results = list(misnamed_results) + list(orphan_results) + list(cover_results)
         processed = 0
-        ignored_count = orphan_ignored + misnamed_ignored
+        ignored_count = orphan_ignored + misnamed_ignored + cover_ignored
 
         for novel in novels:
             file_path = novel.get('file_path')
@@ -6828,10 +6875,10 @@ def run_media_scan_all_task(task_id, media_type):
                 message=f'检测中：{os.path.basename(file_path)[:30]}'
             )
 
-        # 命名不规范 / 缺TXT 的排最前面，其余按问题数倒序
-        _order = {'misnamed': 0, 'missing_txt': 1}
+        # 命名不规范 / 缺TXT / 封面问题的排最前面，其余按问题数倒序
+        _order = {'misnamed': 0, 'missing_txt': 1, 'extra_cover': 2}
         results.sort(key=lambda x: (
-            _order.get(x.get('error'), 2),
+            _order.get(x.get('error'), 4),
             -(x['missing'] + x['extra'] + x['duplicate'])
         ))
 
@@ -6842,6 +6889,7 @@ def run_media_scan_all_task(task_id, media_type):
             'problem_count': len(results),
             'orphan_count': len(orphan_results),
             'misnamed_count': len(misnamed_results),
+            'cover_extra_count': sum(1 for r in results if r.get('error') == 'extra_cover'),
             'results': results,
         })
         logger.info(

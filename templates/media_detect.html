@@ -826,6 +826,36 @@
                     return;
                 }
 
+                // ===== 🖼 covers/ 封面问题（2026-12-08）=====
+                if (item.error === 'extra_cover') {
+                    totalProblems += 1;
+                    const encodedPath = encodeURIComponent(item.file_path)
+                        .replace(/'/g, '%27');
+                    const encodedFolder = encodeURIComponent(item.img_folder || '')
+                        .replace(/'/g, '%27');
+                    html += `
+                        <tr style="background:rgba(237,137,54,0.08);">
+                            <td>
+                                <strong>${escapeHtml(item.title)}</strong>
+                                <span class="issue-tag extra" style="margin-left:6px;">多余封面</span>
+                            </td>
+                            <td colspan="4" style="color:#b7791f;">
+                                ${escapeHtml(item.message || '')}
+                                <br><span style="color:#718096;">建议：${escapeHtml(item.suggestion || '')}</span>
+                            </td>
+                            <td>
+                                <div class="action-buttons">
+                                    ${encodedFolder ? `<button class="btn btn-folder"
+                                            onclick="openFolder('${encodedFolder}')">📁 打开封面库</button>` : ''}
+                                    <button class="btn btn-ignore"
+                                            onclick="ignoreNovel('${encodedPath}')">🚫 忽略</button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
                 // ===== 常规条目 =====
                 const totalIssues = item.missing + item.extra + item.duplicate;
                 totalProblems += totalIssues;
@@ -1158,6 +1188,12 @@
                 // 缺少 TXT 的孤立文件夹始终保留（除非用户只想看某类具体问题）
                 if (item.error === 'missing_txt') {
                     return filterIssue === 'all' && threshold <= 1;
+                }
+
+                // covers/ 封面问题：只在“图片/全部”筛选下保留（它们本质是图片问题）
+                if (item.error === 'extra_cover') {
+                    return (filterType === 'all' || filterType === 'image')
+                        && filterIssue === 'all' && threshold <= 1;
                 }
 
                 const details = {
