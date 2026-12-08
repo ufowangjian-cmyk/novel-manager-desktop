@@ -731,10 +731,9 @@ body.dark-mode .intro-content .local-image-caption {
 .intro-content .inline-image:not(.loaded) {
     min-width: 100px;
     min-height: 50px;
-    background: linear-gradient(90deg, var(--color-green-lighter) 25%,
-            var(--color-green-border) 50%, var(--color-green-lighter) 75%);
-    background-size: 200% 100%;
-    animation: loading-shimmer 1.5s infinite;
+    /* 2026-12-08 加载占位改用居中加载动图（替换绿色滚动渐变） */
+    background: url('/static/images/cover-loading.gif') center / 48px no-repeat,
+                var(--color-bg-secondary);
 }
 
 /* ===== 深色模式适配（详情页） ===== */
@@ -763,8 +762,8 @@ body.dark-mode .intro-content .inline-image {
 }
 
 body.dark-mode .intro-content .inline-image:not(.loaded) {
-    background: linear-gradient(90deg, var(--color-green-darkest-bg-2) 25%,
-            var(--color-green-dark-bg) 50%, var(--color-green-darkest-bg-2) 75%);
+    background: url('/static/images/cover-loading.gif') center / 48px no-repeat,
+                var(--color-green-darkest-bg-2);
 }
 
 /* 图片包装器 - 详情页（深色模式） */
@@ -1074,7 +1073,9 @@ body.dark-mode .similar-item:hover {
     flex: none;
     border-radius: 8px;
     overflow: hidden;
-    background: rgba(255, 255, 255, 0.12);
+    /* 加载中：居中加载动图（真封面加载完会盖住它） */
+    background: url('/static/images/cover-loading.gif') center / 30% no-repeat,
+                rgba(255, 255, 255, 0.12);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
     display: flex;
     align-items: center;

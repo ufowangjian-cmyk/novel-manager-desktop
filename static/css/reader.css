@@ -761,16 +761,15 @@ body.dark-mode .separator[data-type="line"]::before {
 .local-image:not(.loaded) {
   min-width: 100px;
   min-height: 50px;
-  background: linear-gradient(90deg, var(--color-bg-secondary) 25%, 
-              var(--color-border-primary) 50%, var(--color-bg-secondary) 75%);
-  background-size: 200% 100%;
-  animation: loading-shimmer 1.5s infinite;
+  /* 2026-12-08 加载占位改用居中加载动图（替换滚动渐变） */
+  background: url('/static/images/cover-loading.gif') center / 48px no-repeat,
+      var(--color-bg-secondary);
 }
 
 body.dark-mode .inline-image:not(.loaded),
 body.dark-mode .local-image:not(.loaded) {
-  background: linear-gradient(90deg, var(--color-bg-tertiary) 25%, 
-              var(--color-bg-quaternary) 50%, var(--color-bg-tertiary) 75%);
+  background: url('/static/images/cover-loading.gif') center / 48px no-repeat,
+      var(--color-bg-tertiary);
 }
 
 /* 图片包装器 */

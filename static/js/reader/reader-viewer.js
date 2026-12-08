@@ -156,7 +156,7 @@
                 }
                 if (!img.alt) {
                     const match = img.src.match(/name=([^&]+)/);
-                    img.alt = match ? decodeURIComponent(match[1]) : `图片 ${index + 1}`;
+                    img.alt = match ? decodeURIComponent(match[1]) : '';
                 }
             }
             
