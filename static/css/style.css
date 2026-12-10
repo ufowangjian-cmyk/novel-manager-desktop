@@ -42,7 +42,8 @@ body {
 }
 
 .container {
-    max-width: 1400px;
+    /* 2026-12-10 自适应：取消首页/配置/标签页容器宽度上限，带鱼屏铺满 */
+    max-width: none;
     margin: 0 auto;
 }
 
