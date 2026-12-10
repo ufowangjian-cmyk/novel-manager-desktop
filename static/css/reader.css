@@ -492,29 +492,18 @@ body.dark-mode .separator[data-type="ellipsis"] {
 }
 
 /* 线类 - line
-   线在中央淡出、符号悬浮其上，不再用背景色块遮挡——
-   遮挡块是纯色，而阅读容器背景带噪点纹理，深浅主题下都会露出色差矩形（2026-12-10 修） */
+   与跨章续读分隔装饰（贯穿线+❖）区分：短居中线、无符号、两端渐隐。
+   遮挡块方案废弃——纯色块在带噪点的容器背景上会露出色差矩形（2026-12-10 修） */
 .separator[data-type="line"] {
-  height: 2px;
+  height: 1px;
+  width: 42%;
+  margin: 38px auto;
   background: linear-gradient(90deg,
               transparent 0%,
-              var(--color-text-quaternary) 14%,
-              var(--color-highlight-quote) 40%,
-              transparent 50%,
-              var(--color-highlight-quote) 60%,
-              var(--color-text-quaternary) 86%,
+              var(--color-text-quaternary) 30%,
+              var(--color-highlight-quote) 50%,
+              var(--color-text-quaternary) 70%,
               transparent 100%);
-  margin: 40px 0;
-}
-
-.separator[data-type="line"]::before {
-  content: '❖';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  color: var(--color-highlight-quote);
-  font-size: 0.9rem;
 }
 
 /* 花类 - flower（其他装饰符号） */
