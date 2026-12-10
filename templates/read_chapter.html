@@ -5,6 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta id="app-data"
+      data-file-path="{{ file_path | e }}"
+      data-page="{{ page }}"
+      data-total-pages="{{ total_pages }}"
+      data-chapter-index="{{ chapter_index if chapter_index is not none else '' }}"
+      data-total-chapters="{{ total_chapters or 0 }}"
+      data-skipped-empty="{{ skipped_empty | join('|') }}"
       data-total-lines="{{ total_lines }}"
       data-current-line="{{ current_chapter.line_number if current_chapter else 0 }}">
     <title>{{ title }} - {{ current_chapter.text if current_chapter else '阅读' }}</title>
@@ -463,6 +469,18 @@
                         aria-checked="false" onclick="toggleTextSelect(this)"></button>
                 </div>
 
+                {# ---- 滚到底无缝续读（2026-12-10）：偏好存 localStorage ---- #}
+                <div class="set-row set-toggle">
+                    <span class="set-lab2">分页内滚到底续读</span>
+                    <button type="button" class="set-switch on" id="setAutoNextPage" role="switch" aria-label="分页内滚到底续读"
+                        aria-checked="true" onclick="toggleAutoNextPage(this)"></button>
+                </div>
+                <div class="set-row set-toggle">
+                    <span class="set-lab2">章节也自动续读</span>
+                    <button type="button" class="set-switch" id="setAutoNextChapter" role="switch" aria-label="章节也自动续读"
+                        aria-checked="false" onclick="toggleAutoNextChapter(this)"></button>
+                </div>
+
                 {# ---- 朗读（开关在顶栏，这里只留语速/音调）---- #}
                 <div class="set-row set-row--speech">
                     <div class="set-lab">朗读</div>
@@ -508,6 +526,8 @@
                 {% endif %}
                 {% endfor %}
             </div>
+            {# 无缝续读：加载中 / 到底提示条（默认隐藏，由 autopager.js 控制）#}
+            <div class="autoload-status" id="autoloadStatus" hidden></div>
         </div>
 
         {# 相似书籍：只在全书最后一页出现，没有结果就不渲染 #}
@@ -591,6 +611,7 @@
     <script src="{{ url_for('static', filename='js/reader/reader-viewer.js') }}?v={{ css_version }}"></script>
     <script src="{{ url_for('static', filename='js/reader/reader-ui.js') }}?v={{ css_version }}"></script>
     <script src="{{ url_for('static', filename='js/reader/reader-toc.js') }}?v={{ css_version }}"></script>
+    <script src="{{ url_for('static', filename='js/reader/autopager.js') }}?v={{ css_version }}"></script>
     <script src="{{ url_for('static', filename='js/viewer.min.js') }}?v={{ css_version }}"></script>
     <script>
         // ===== 传递全局变量 =====

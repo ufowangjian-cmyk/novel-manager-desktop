@@ -2546,3 +2546,33 @@ body.dark-mode .pretty-link:hover {
     gap: 3px;
   }
 }
+
+/* ===== 滚到底无缝续读（2026-12-10 移植自 NAS 版）===== */
+.autoload-status {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 2600;
+  max-width: calc(100vw - 40px);
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.72);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.autoload-status[hidden] {
+  display: none;
+}
+.autoload-chapter-blank {
+  text-align: center;
+  /* 继承正文颜色 + 低透明度：主题变量在浅色主题下可能近白，白底白字会隐形 */
+  opacity: 0.55;
+  font-size: 0.85em;
+  letter-spacing: 0.15em;
+  margin: 1.6em 0;
+}

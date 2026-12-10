@@ -20,7 +20,7 @@ from bisect import bisect_left, bisect_right
 from collections import OrderedDict, Counter, defaultdict
 from datetime import datetime
 from html import escape as html_escape
-from flask import Flask, render_template, render_template_string, request, redirect, url_for, jsonify, session, send_file, g
+from flask import Flask, render_template, render_template_string, request, redirect, url_for, jsonify, session, send_file, send_from_directory, g
 import psutil
 
 image_cache = OrderedDict()
@@ -4474,10 +4474,15 @@ def pick_cover_initial(title, fallback='书'):
     return fallback
 
 
+# 手动封面扩展名（2026-12-08 同步自 Docker 版：小说目录 covers/ 与 TXT 同名图）
+_MANUAL_COVER_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
+
+
 def resolve_cover_url(novel):
     """决定「每日推荐」卡片用什么封面，没有可用封面时返回空字符串。
 
-    优先级（与 Docker 版一致，书库里没有独立封面文件）：
+    优先级（与 Docker 版一致，2026-12-08 起新增第 1 级手动封面）：
+      0. 小说目录 covers/ 下与 TXT 同名的图片 —— 用户手动管理，优先级最高
       1. 配图目录 *_images 的本地图 —— 真封面名(cover/封面…)优先，
          其次首图编号(01/001)，最后按路径/文件名稳定排序取第一张
       2. 正文里的封面外链 —— 外链可能失效，前端 onerror 会退回占位
@@ -4486,12 +4491,24 @@ def resolve_cover_url(novel):
     """
     from urllib.parse import quote
 
+    # 0) 手动封面：小说目录 covers/ 下与 TXT 同名的图片（2026-12-08 同步自 Docker 版）
+    filename = novel.get('filename') or os.path.basename(str(novel.get('file_path') or ''))
+    if filename:
+        stem = os.path.splitext(filename)[0]
+        covers_dir = os.path.join(NOVEL_DIR, 'covers')
+        try:
+            for f in os.listdir(covers_dir):
+                fstem, ext = os.path.splitext(f)
+                if fstem == stem and ext.lower() in _MANUAL_COVER_EXTS:
+                    return f"/api/novel_cover/{quote(f)}"
+        except OSError:
+            pass
+
     folder = novel.get('image_folder') or ''
     if not folder or not os.path.isdir(folder):
         # 详情页传进来的 base_info 来自 parse_file_content_fast()，只有从正文
         # 解析出的字段，**不含 image_folder**；这里按文件名现查一次
         # （与 Docker 版 find_cover_url 的做法一致），否则详情页永远没有封面。
-        filename = novel.get('filename') or os.path.basename(str(novel.get('file_path') or ''))
         folder = (get_image_folder_for_novel(filename) if filename else None) or ''
 
     if folder and os.path.isdir(folder):
@@ -5056,6 +5073,9 @@ def read_chapter(file_path, line_number):
 
     try:
         page = request.args.get('page', 1, type=int) or 1
+        # 无缝翻页（AutoPager 式预加载）请求：只取内容、不写阅读进度，
+        # 否则用户还没读到就先把进度写成下一页开头，进度会虚高。
+        is_autoload = request.args.get('autoload') == '1'
         current_file_hash = get_file_hash(file_path)
 
         cache_cleared = False
@@ -5288,7 +5308,7 @@ def read_chapter(file_path, line_number):
 
         chapter_text = '全文阅读' if is_virtual_chapter else (current_chapter['text'] if current_chapter else '正文')
 
-        if CONFIG.get('auto_save_progress', True):
+        if CONFIG.get('auto_save_progress', True) and not is_autoload:
             records = load_reading_records()
             file_key = file_path.replace('\\', '/')
             records[file_key] = {
@@ -5303,6 +5323,9 @@ def read_chapter(file_path, line_number):
                 'is_virtual': is_virtual_chapter
             }
             save_success = save_reading_records(records)
+        elif is_autoload:
+            # 无缝翻页预加载：不写进度（等用户真正滚到那一页再由前端上报）
+            save_success = True
         else:
             save_success = True
 
@@ -5347,6 +5370,18 @@ def read_chapter(file_path, line_number):
             tag=search_tag, site=search_site
         )
 
+    # 翻页会跳过 is_empty 章节（"第二部"这类纯分隔标题）。
+    # 把被跳过的标题传给前端，自动续读跨章时插一行提示，避免悄无声息跳过。
+    skipped_empty_titles = []
+    if next_chapter is not None and all_chapters:
+        try:
+            n_idx = next(i for i, c in enumerate(all_chapters) if c is next_chapter)
+            start = max(0, chapter_index + 1)
+            skipped_empty_titles = [c.get('text', '') for c in all_chapters[start:n_idx]
+                                    if c.get('is_empty')]
+        except StopIteration:
+            pass
+
     return render_template('read_chapter.html',
         title=base_info['title'],
         author=base_info['author'],
@@ -5365,6 +5400,10 @@ def read_chapter(file_path, line_number):
         total_pages=total_pages,
         prev_page=prev_page,
         next_page=next_page,
+        # 无缝续读用：跨章进度上报与空章节跳过提示
+        chapter_index=chapter_index,
+        total_chapters=len(all_chapters) if all_chapters else 0,
+        skipped_empty=skipped_empty_titles,
         file_size=file_size,
         save_success=save_success,
         user_prefs={
@@ -5413,6 +5452,38 @@ def read_chapter(file_path, line_number):
         is_virtual_chapter=is_virtual_chapter,
         similar_novels=similar_novels
     )
+
+
+#=================== 无缝翻页：上报真实阅读到的页码 ====================
+@app.route('/api/report_reading_page', methods=['POST'])
+def api_report_reading_page():
+    """无缝翻页（AutoPager 式）用：用户真正读到某页时上报页码。
+
+    预加载的页用 autoload=1 跳过写入，避免进度虚高；用户滚到哪页，
+    前端就把那页的 page 报上来。只更新 page / timestamp，不动其它字段。
+    """
+    data = request.get_json(silent=True) or {}
+    file_path = _resolve_novel_path((data.get('file_path') or '').strip())
+    try:
+        page = int(data.get('page') or 1)
+    except (TypeError, ValueError):
+        page = 1
+    if page < 1:
+        page = 1
+    if not file_path:
+        return jsonify({'success': False, 'message': '路径无效'}), 400
+
+    file_key = file_path.replace('\\', '/')
+    records = load_reading_records()
+    record = records.get(file_key)
+    if not isinstance(record, dict):
+        # 还没有阅读记录（没经过正常翻页），忽略即可
+        return jsonify({'success': True, 'updated': False})
+
+    record['page'] = page
+    record['timestamp'] = time.time()
+    save_reading_records(records)
+    return jsonify({'success': True, 'updated': True, 'page': page})
 
 
 @app.route('/continue/<path:file_path>')
@@ -6525,6 +6596,17 @@ def serve_local_video():
         request.args.get('name', ''),
         VIDEO_MEDIA_EXTENSIONS
     )
+
+
+@app.route('/api/novel_cover/<path:name>')
+def serve_novel_cover(name):
+    """小说目录 covers/ 下的手动封面：只放行「书名 stem + 已知图片扩展名」
+    （2026-12-08 同步自 Docker 版），杜绝路径穿越"""
+    stem, ext = os.path.splitext(name)
+    if (not stem) or ext.lower() not in _MANUAL_COVER_EXTS:
+        return '', 404
+    return send_from_directory(os.path.join(NOVEL_DIR, 'covers'), stem + ext,
+                               conditional=True, max_age=604800)
 
 
 @app.route('/api/local_audio')
@@ -7772,6 +7854,34 @@ def _count_fullwidth_alnum(content):
     }
 
 
+# 方角引号「」『』：繁体/日文排版或转换残留常用，简体正文一般用“”‘’。
+# 只报出现次数和行号，不自动替换 —— 作者有意使用时改掉会破坏原意。
+CORNER_QUOTE_CHARS = ('「', '」', '『', '』')
+
+
+def _count_corner_quotes(content):
+    """统计方角引号「」『』的出现次数与命中的前若干行号。"""
+    counts = dict((ch, content.count(ch)) for ch in CORNER_QUOTE_CHARS)
+    total = sum(counts.values())
+    stats = {
+        'total': total,
+        'counts': counts,
+        'line_count': 0,
+        'lines': [],
+    }
+    if not total:
+        return stats
+
+    # 先用 str.count 快速判有无；真有再逐行取行号，避免全量体检时白扫一遍
+    lines = []
+    for ln, line in enumerate(content.splitlines(), 1):
+        if ('「' in line or '」' in line or '『' in line or '』' in line):
+            lines.append(ln)
+    stats['line_count'] = len(lines)
+    stats['lines'] = lines[:20]
+    return stats
+
+
 # 「括号未成对」检测：只查全角〔〕和｛｝。
 # 半角 { } 在小说正文里几乎不出现，加进来只会制造噪音；〔〕｛｝ 常被作者
 # 用来标编号、注释或分隔，跨行使用很普遍，所以按全文扫、不按行判断。
@@ -8003,6 +8113,7 @@ def check_txt_health(file_path, checks=None):
         'empty_lines': 0,
         'suspicious_chars': [],
         'fullwidth': {},
+        'corner_quotes': {},
         'brackets': {},
         'structure': {},
         'trailing_whitespace': {'count': 0, 'total_lines': 0},
@@ -8198,6 +8309,25 @@ def check_txt_health(file_path, checks=None):
                     'fullwidth', 'info',
                     '含 %d 个全角字母/数字（%s）：%s'
                     % (fw['total'], '、'.join(detail), ''.join(fw['examples'][:8]))
+                ))
+
+        # 方角引号「」『』：只报出现，不替换。简体中文本该用“”‘’，出现多为
+        # 繁体/日文排版习惯或转码残留，交给使用者在编辑器里按需替换。
+        if _want_check(checks, 'corner_quotes'):
+            cq = _count_corner_quotes(content)
+            result['corner_quotes'] = cq
+            if cq['total']:
+                detail = '、'.join(
+                    '%s %d' % (ch, cq['counts'][ch])
+                    for ch in CORNER_QUOTE_CHARS if cq['counts'][ch]
+                )
+                line_note = _format_line_numbers(cq['lines'])
+                if cq['line_count'] > len(cq['lines']):
+                    line_note += ' …（共 %d 行）' % cq['line_count']
+                result['issues'].append(_issue(
+                    'corner_quotes', 'warning',
+                    '含 %d 个方角引号「」『』（%s），分布在 %d 行（行：%s）'
+                    % (cq['total'], detail, cq['line_count'], line_note)
                 ))
 
         # 符号未成对：引号 / 圆括号 / 书名号 / 方头括号 / 〔〕｛｝。正文里这些常跨行，
@@ -8465,6 +8595,7 @@ def run_txt_health_scan_all_task(task_id, checks=None):
                     'issues': result['issues'],
                     'suspicious_chars': result['suspicious_chars'],
                     'fullwidth': result['fullwidth'],
+                    'corner_quotes': result['corner_quotes'],
                     'is_readable': result['is_readable'],
                     'error': result['error']
                 })
