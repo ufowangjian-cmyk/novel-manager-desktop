@@ -701,7 +701,8 @@ window.novelPatchConfig = (function () {
 
             if (/^[…⋯]{2,}$/.test(textWithoutSpaces) || /^\.{3,}$/.test(textWithoutSpaces)) {
                 separatorType = 'ellipsis';
-                separatorDisplay = '……';
+                // 两个省略号字符各包一层 span，供波浪动画错相（CSS @keyframes ell-wave）
+                separatorDisplay = '<span class="ell-d">…</span><span class="ell-d">…</span>';
             }
             else if (/^[○●◎·•]{2,}$/.test(textWithoutSpaces)) {
                 separatorType = 'dot';

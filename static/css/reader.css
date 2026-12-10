@@ -451,12 +451,32 @@ body.is-drag-holding #contentWrapper {
   letter-spacing: 0.3em;
   opacity: 0.6;
   text-indent: 0;
-  transition: all 0.3s ease;
+  text-align: left;            /* 左对齐：段首省略号更自然，也与居中的 dot 类区分 */
+  padding-left: 0.6em;
+  transition: opacity 0.3s ease;
+}
+
+/* 波浪动画：两个省略号字符反相位起伏（与居中的 dot 类形成动静区分） */
+.separator[data-type="ellipsis"] .ell-d {
+  display: inline-block;
+  animation: ell-wave 1.8s ease-in-out infinite;
+}
+.separator[data-type="ellipsis"] .ell-d:nth-child(2) {
+  animation-delay: -0.9s;
+}
+@keyframes ell-wave {
+  0%, 100% { transform: translateY(0); opacity: 0.45; }
+  50%      { transform: translateY(-4px); opacity: 0.95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .separator[data-type="ellipsis"] .ell-d { animation: none; }
 }
 
 .separator[data-type="ellipsis"]:hover {
   opacity: 1;
-  letter-spacing: 0.5em;
+}
+.separator[data-type="ellipsis"]:hover .ell-d {
+  animation-duration: 1s;      /* 悬停时波浪加速，一点趣味反馈 */
 }
 
 body.dark-mode .separator[data-type="ellipsis"] {
