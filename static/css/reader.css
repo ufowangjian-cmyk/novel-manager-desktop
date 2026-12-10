@@ -491,11 +491,19 @@ body.dark-mode .separator[data-type="ellipsis"] {
   letter-spacing: 10px;
 }
 
-/* 线类 - line */
+/* 线类 - line
+   线在中央淡出、符号悬浮其上，不再用背景色块遮挡——
+   遮挡块是纯色，而阅读容器背景带噪点纹理，深浅主题下都会露出色差矩形（2026-12-10 修） */
 .separator[data-type="line"] {
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--color-text-quaternary), 
-              var(--color-highlight-quote), var(--color-text-quaternary), transparent);
+  background: linear-gradient(90deg,
+              transparent 0%,
+              var(--color-text-quaternary) 14%,
+              var(--color-highlight-quote) 40%,
+              transparent 50%,
+              var(--color-highlight-quote) 60%,
+              var(--color-text-quaternary) 86%,
+              transparent 100%);
   margin: 40px 0;
 }
 
@@ -505,8 +513,6 @@ body.dark-mode .separator[data-type="ellipsis"] {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  background: var(--color-bg-primary);
-  padding: 0 15px;
   color: var(--color-highlight-quote);
   font-size: 0.9rem;
 }
@@ -530,10 +536,6 @@ body.dark-mode .separator[data-type="dot"],
 body.dark-mode .separator[data-type="star"],
 body.dark-mode .separator[data-type="flower"] {
   text-shadow: 0 0 3px var(--color-speech-highlight);
-}
-
-body.dark-mode .separator[data-type="line"]::before {
-  background: var(--color-bg-primary);
 }
 
 /* 6.3 字号控制 */
@@ -2575,4 +2577,30 @@ body.dark-mode .pretty-link:hover {
   font-size: 0.85em;
   letter-spacing: 0.15em;
   margin: 1.6em 0;
+}
+
+/* ===== 无缝续读：跨章分隔装饰（2026-12-10）===== */
+/* 线—❖—线，配色与正文分隔线一致；无背景色块，深浅主题都无色差 */
+.autoload-chapter-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 2.4em 0;
+  opacity: 0.65;
+  pointer-events: none;
+}
+.autoload-chapter-divider .acd-line {
+  flex: 1;
+  height: 1px;
+}
+.autoload-chapter-divider .acd-line:first-child {
+  background: linear-gradient(90deg, transparent, var(--color-text-quaternary, #888));
+}
+.autoload-chapter-divider .acd-line:last-child {
+  background: linear-gradient(90deg, var(--color-text-quaternary, #888), transparent);
+}
+.autoload-chapter-divider .acd-mark {
+  color: var(--color-highlight-quote, #c96);
+  font-size: 0.9rem;
+  flex-shrink: 0;
 }
