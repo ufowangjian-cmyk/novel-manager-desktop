@@ -154,6 +154,9 @@ DEFAULT_CONFIG = {
         "theme": "auto",
         "indent_paragraph": True,
         "auto_save_progress": True,
+        # 滚到底无缝续读（2026-12-10）：页内默认开，跨章默认关
+        "auto_next_page": True,
+        "auto_next_chapter": False,
         "show_word_count": True,
         "scan_interval_hours": 0,
         "max_file_size_mb": 100,
@@ -5404,6 +5407,9 @@ def read_chapter(file_path, line_number):
         chapter_index=chapter_index,
         total_chapters=len(all_chapters) if all_chapters else 0,
         skipped_empty=skipped_empty_titles,
+        # 无缝续读开关（全局 CONFIG，配置页与阅读页抽屉共用）
+        auto_next_page=CONFIG.get('auto_next_page', True),
+        auto_next_chapter=CONFIG.get('auto_next_chapter', False),
         file_size=file_size,
         save_success=save_success,
         user_prefs={

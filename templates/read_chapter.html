@@ -11,6 +11,8 @@
       data-chapter-index="{{ chapter_index if chapter_index is not none else '' }}"
       data-total-chapters="{{ total_chapters or 0 }}"
       data-skipped-empty="{{ skipped_empty | join('|') }}"
+      data-auto-next-page="{{ 'true' if auto_next_page else 'false' }}"
+      data-auto-next-chapter="{{ 'true' if auto_next_chapter else 'false' }}"
       data-total-lines="{{ total_lines }}"
       data-current-line="{{ current_chapter.line_number if current_chapter else 0 }}">
     <title>{{ title }} - {{ current_chapter.text if current_chapter else '阅读' }}</title>

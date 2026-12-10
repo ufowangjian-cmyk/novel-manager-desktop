@@ -192,6 +192,8 @@ async function saveAllConfig() {
         line_height: parseFloat(document.getElementById('line_height').value),
         theme: document.getElementById('theme').value,
         auto_save_progress: document.getElementById('auto_save_progress').checked,
+        auto_next_page: document.getElementById('auto_next_page').checked,
+        auto_next_chapter: document.getElementById('auto_next_chapter').checked,
         show_word_count: document.getElementById('show_word_count').checked,
         scan_interval_hours: parseInt(document.getElementById('scan_interval_hours').value),
         max_file_size_mb: parseInt(document.getElementById('max_file_size_mb').value),
@@ -341,6 +343,8 @@ function exportConfig() {
         line_height: parseFloat(document.getElementById('line_height').value),
         theme: document.getElementById('theme').value,
         auto_save_progress: document.getElementById('auto_save_progress').checked,
+        auto_next_page: document.getElementById('auto_next_page').checked,
+        auto_next_chapter: document.getElementById('auto_next_chapter').checked,
         show_word_count: document.getElementById('show_word_count').checked,
         scan_interval_hours: parseInt(document.getElementById('scan_interval_hours').value),
         max_file_size_mb: parseInt(document.getElementById('max_file_size_mb').value),
@@ -389,6 +393,8 @@ function importConfig() {
                 document.getElementById('line_height').value = config.line_height || 1.8;
                 document.getElementById('theme').value = config.theme || 'dark';
                 document.getElementById('auto_save_progress').checked = config.auto_save_progress !== false;
+                document.getElementById('auto_next_page').checked = config.auto_next_page !== false;
+                document.getElementById('auto_next_chapter').checked = config.auto_next_chapter === true;
                 document.getElementById('show_word_count').checked = config.show_word_count !== false;
                 document.getElementById('scan_interval_hours').value = config.scan_interval_hours || 0;
                 document.getElementById('max_file_size_mb').value = config.max_file_size_mb || 100;

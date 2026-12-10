@@ -373,6 +373,24 @@
                             📐 首行缩进（网文一般保留）
                         </label>
                     </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-label" title="滚到页面底部附近自动加载本章下一页内容（无缝连读）">
+                            <input type="checkbox" id="auto_next_page" name="auto_next_page"
+                                   {% if config.auto_next_page is not defined or config.auto_next_page %}checked{% endif %}>
+                            📖 分页内滚到底续读
+                        </label>
+                        <div class="form-hint">章内翻页时无缝衔接；阅读页设置抽屉里也可临时开关</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-label" title="读完一章后自动接着加载下一章（全书读完自动停）">
+                            <input type="checkbox" id="auto_next_chapter" name="auto_next_chapter"
+                                   {% if config.auto_next_chapter %}checked{% endif %}>
+                            📚 章节也自动续读
+                        </label>
+                        <div class="form-hint">跨章自动衔接，跳过「第二部」等空章节并提示</div>
+                    </div>
                 </div>
             </div>
             

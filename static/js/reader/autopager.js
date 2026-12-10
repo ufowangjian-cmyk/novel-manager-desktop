@@ -328,29 +328,39 @@
         btn.setAttribute('aria-checked', value ? 'true' : 'false');
     }
 
+    // 保存开关到全局 CONFIG（与配置页同一份存储）；common.js 的 fetch hook 自动带 CSRF
+    function savePreference(key, value) {
+        var payload = {};
+        payload[key] = value;
+        return fetch('/config/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).catch(function (err) { console.error('保存续读开关失败:', err); });
+    }
+
     window.toggleAutoNextPage = function (btn) {
         autoNextPage = !btn.classList.contains('on');
         applySwitch(btn, autoNextPage);
-        try { localStorage.setItem('reader_auto_next_page', autoNextPage ? '1' : '0'); } catch (e) {}
+        savePreference('auto_next_page', autoNextPage);
         showStatus(autoNextPage ? '已开启分页内续读' : '已关闭分页内续读', 1500);
         if (autoNextPage) onScroll(); else hideStatus();
     };
     window.toggleAutoNextChapter = function (btn) {
         autoNextChapter = !btn.classList.contains('on');
         applySwitch(btn, autoNextChapter);
-        try { localStorage.setItem('reader_auto_next_chapter', autoNextChapter ? '1' : '0'); } catch (e) {}
+        savePreference('auto_next_chapter', autoNextChapter);
         showStatus(autoNextChapter ? '已开启章节也续读' : '已关闭章节也续读', 1500);
         if (autoNextChapter) onScroll(); else hideStatus();
     };
 
     function init() {
         var app = getAppData();
-        try {
-            autoNextPage = localStorage.getItem('reader_auto_next_page') !== '0';      // 默认开
-            autoNextChapter = localStorage.getItem('reader_auto_next_chapter') === '1'; // 默认关
-        } catch (e) {}
+        // 偏好存全局 CONFIG（配置页「阅读体验」与阅读页抽屉共用），经 app-data 注入
+        autoNextPage = app.autoNextPage !== 'false';          // 默认开
+        autoNextChapter = app.autoNextChapter === 'true';     // 默认关
         statusEl = document.getElementById('autoloadStatus');
-        // 模板里开关初始状态是硬编码的，按 localStorage 实际值校正
+        // 模板里开关初始状态是硬编码的，按 CONFIG 实际值校正
         applySwitch(document.getElementById('setAutoNextPage'), autoNextPage);
         applySwitch(document.getElementById('setAutoNextChapter'), autoNextChapter);
 
