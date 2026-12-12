@@ -697,6 +697,8 @@
             <label class="check-item"><input type="checkbox" class="health-check-item" value="encoding" checked> 编码 / BOM</label>
             <label class="check-item"><input type="checkbox" class="health-check-item" value="line_endings" checked> 换行符</label>
             <label class="check-item"><input type="checkbox" class="health-check-item" value="fullwidth" checked> 全角字母/数字<span class="check-items-hint">（０-９ Ａ-Ｚａ-ｚ）</span></label>
+            <label class="check-item"><input type="checkbox" class="health-check-item" value="fake_space" checked> 假空格<span class="check-items-hint">（Tab 制表符 \t）</span></label>
+            <label class="check-item"><input type="checkbox" class="health-check-item" value="traditional" checked> 繁体字残留<span class="check-items-hint">（单字级+白名单）</span></label>
             <label class="check-item"><input type="checkbox" class="health-check-item" value="corner_quotes" checked> 方角引号<span class="check-items-hint">（「」『』）</span></label>
             <label class="check-item"><input type="checkbox" class="health-check-item" value="brackets" checked> 符号未成对<span class="check-items-hint">（引号 / 括号 / 书名号）</span></label>
             <label class="check-item"><input type="checkbox" class="health-check-item" value="suspicious" checked> 乱码与可疑字符<span class="check-items-hint">（最慢）</span></label>
@@ -787,6 +789,10 @@
                         <input type="checkbox" id="fixWhitespace">
                         <span>移除行尾空白（不影响阅读，可选）</span>
                     </label>
+                    <label class="fix-option">
+                        <input type="checkbox" id="fixFakeSpace">
+                        <span>清理 Tab 假空格（行首 Tab 移除，行中 Tab 转半角空格）</span>
+                    </label>
                 </div>
                 
                 <!-- 🔥 新增：备份开关 -->
@@ -811,6 +817,8 @@
         let allResults = [];
         let selectedFiles = new Set();
         let currentFilter = 'all';
+        // 记住展开状态：重新检测/筛选会重建列表 DOM，靠这个集合恢复展开
+        let expandedPaths = new Set();
         let filesToFix = [];
         
         // 开始扫描
@@ -1047,6 +1055,7 @@
                 let cardClass = 'result-card';
                 if (hasError) cardClass += ' has-error';
                 else if (hasWarning) cardClass += ' has-warning';
+                if (expandedPaths.has(item.file_path)) cardClass += ' expanded';
                 
                 const isSelected = selectedFiles.has(item.file_path);
                 
@@ -1204,18 +1213,27 @@
         function toggleCard(header) {
             const card = header.closest('.result-card');
             card.classList.toggle('expanded');
+            // 同步展开状态集合，让重新检测/筛选后的重建能恢复
+            const path = card.dataset.filePath;
+            if (card.classList.contains('expanded')) {
+                expandedPaths.add(path);
+            } else {
+                expandedPaths.delete(path);
+            }
         }
-        
+
         function expandAll() {
             document.querySelectorAll('.result-card').forEach(card => {
                 card.classList.add('expanded');
+                expandedPaths.add(card.dataset.filePath);
             });
         }
-        
+
         function collapseAll() {
             document.querySelectorAll('.result-card').forEach(card => {
                 card.classList.remove('expanded');
             });
+            expandedPaths.clear();
         }
         
         function toggleSelect(filePath, checkbox) {
@@ -1412,6 +1430,7 @@
             if (document.getElementById('fixSuspicious').checked) fixes.push('suspicious_chars');
             if (document.getElementById('fixFullwidth') && document.getElementById('fixFullwidth').checked) fixes.push('fullwidth');
             if (document.getElementById('fixWhitespace').checked) fixes.push('trailing_whitespace');
+            if (document.getElementById('fixFakeSpace') && document.getElementById('fixFakeSpace').checked) fixes.push('fake_space');
             
             if (fixes.length === 0) {
                 alert('请至少选择一项修复操作');
