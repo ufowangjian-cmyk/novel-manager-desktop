@@ -243,6 +243,8 @@ def load_config():
 CONFIG = load_config()
 
 app = Flask(__name__, template_folder='templates')
+# 桌面单人应用：模板自动重载，改 HTML 后刷新页面即生效，不用重启服务
+app.config['TEMPLATES_AUTO_RELOAD'] = True
 
 # ==================== 「返回列表」的统一出口 ====================
 # 模板里手拼 "/?page=xx&search=yy" 会漏掉排序、也不做 URL 编码：按「字数倒序」翻到
@@ -4481,6 +4483,44 @@ def pick_cover_initial(title, fallback='书'):
 
 # 手动封面扩展名（2026-12-08 同步自 Docker 版：小说目录 covers/ 与 TXT 同名图）
 _MANUAL_COVER_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
+# 前缀回退的最短公共前缀：少于这个长度视为撞名，不回退（两字书名太容易撞）
+_MIN_COVER_PREFIX = 3
+
+
+def _find_manual_cover(filename):
+    """在小说目录 covers/ 里找封面：精确同名优先，其次最长公共前缀回退。
+
+    （2026-12-13 同步自 Docker 版）系列书共用一张封面时无需逐本命名：
+    covers/ 放《心路难平.webp》，所有「心路难平」开头的书都自动命中；
+    有精确同名图的书则直接命中。前缀 ≥ 3 字防两字名撞车
+    （《换妻日记》不会被 covers 里的《换妻.webp》误配）。返回文件名或空。
+    """
+    if not filename:
+        return ''
+    stem = os.path.splitext(filename)[0]
+    covers_dir = os.path.join(NOVEL_DIR, 'covers')
+    exts = {ext.lower() for ext in _MANUAL_COVER_EXTS}
+    try:
+        files = os.listdir(covers_dir)
+    except OSError:
+        return ''
+    by_stem = {}
+    for f in files:
+        fstem, ext = os.path.splitext(f)
+        if ext.lower() in exts:
+            by_stem[fstem] = f
+    hit = by_stem.get(stem)
+    if hit:
+        return hit
+    # 前缀回退：取公共前缀最长（且 ≥ _MIN_COVER_PREFIX）的那张图；
+    # 同长时名字更短者优先（《心路难平》比《心路难平之X》更像系列主封面）
+    best, best_len = '', _MIN_COVER_PREFIX
+    for fstem, f in sorted(by_stem.items(), key=lambda kv: len(kv[0])):
+        n = len(os.path.commonprefix([stem, fstem]))
+        if n > best_len:
+            best, best_len = f, n
+    return best
+
 
 
 def resolve_cover_url(novel):
@@ -4496,18 +4536,12 @@ def resolve_cover_url(novel):
     """
     from urllib.parse import quote
 
-    # 0) 手动封面：小说目录 covers/ 下与 TXT 同名的图片（2026-12-08 同步自 Docker 版）
+    # 0) 手动封面：小说目录 covers/ 下的图片（2026-12-13 同步前缀匹配：精确同名
+    #    优先，系列书回退到最长公共前缀的基础名图，见 _find_manual_cover）
     filename = novel.get('filename') or os.path.basename(str(novel.get('file_path') or ''))
-    if filename:
-        stem = os.path.splitext(filename)[0]
-        covers_dir = os.path.join(NOVEL_DIR, 'covers')
-        try:
-            for f in os.listdir(covers_dir):
-                fstem, ext = os.path.splitext(f)
-                if fstem == stem and ext.lower() in _MANUAL_COVER_EXTS:
-                    return f"/api/novel_cover/{quote(f)}"
-        except OSError:
-            pass
+    manual = _find_manual_cover(filename)
+    if manual:
+        return f"/api/novel_cover/{quote(manual)}"
 
     folder = novel.get('image_folder') or ''
     if not folder or not os.path.isdir(folder):
@@ -7894,6 +7928,30 @@ DEFAULT_TRADITIONAL_WHITELIST = [
 
 _TRAD_WL_CACHE = {'mtime': None, 'set': set()}
 
+# 放心替换词表：data/traditional_word_fixes.json，词组级繁→简映射。
+# 只收无歧义词（拚命/瞭解/钜细 等），乾/濛 这类多音字不进表，
+# 所以可以安全地批量替换 —— 剑哥改文件后按 mtime 自动重载。
+TRADITIONAL_WORD_FIXES_FILE = os.path.join(DATA_DIR, 'traditional_word_fixes.json')
+
+_TRAD_WORDS_CACHE = {'mtime': None, 'words': {}}
+
+
+def _load_traditional_word_fixes():
+    try:
+        mtime = os.stat(TRADITIONAL_WORD_FIXES_FILE).st_mtime
+    except OSError:
+        return {}
+    if mtime == _TRAD_WORDS_CACHE['mtime'] and _TRAD_WORDS_CACHE['words']:
+        return _TRAD_WORDS_CACHE['words']
+    data = load_json_file(TRADITIONAL_WORD_FIXES_FILE, {})
+    words = data.get('words') if isinstance(data, dict) else None
+    if not isinstance(words, dict):
+        words = {}
+    words = dict((str(k), str(v)) for k, v in words.items() if k and v)
+    _TRAD_WORDS_CACHE['mtime'] = mtime
+    _TRAD_WORDS_CACHE['words'] = words
+    return words
+
 
 def _load_traditional_whitelist():
     """加载白名单；文件缺失时用默认名单自动创建。改动后（mtime 变化）自动重载。"""
@@ -8670,6 +8728,46 @@ def fix_txt_file(file_path, fixes=None, create_backup=True):
             if content != original_content:
                 result['changes'].append('清理 Tab：行首缩进 Tab 移除，行中 Tab 转为半角空格')
 
+        if 'traditional' in fix_set:
+            # 繁体转简体：只转检出的非白名单繁体字（单字映射），
+            # 白名单通用字（乾/瞭等）一律不动，乾隆、乾坤不受影响。
+            # 已知风险：多音多义字（徵/征、乾/干）按单字映射转，古文引用
+            # 需人工复核 —— 前端按钮上已提示。
+            if _zh_hans_convert is None:
+                result['changes'].append('zhconv 未安装，繁体转换跳过')
+            else:
+                trad = _count_traditional_chars(content)
+                mapping = {}
+                for ch in trad['counts']:
+                    simplified = _zh_hans_convert(ch, 'zh-hans')
+                    if simplified != ch:
+                        mapping[ch] = simplified
+                if mapping:
+                    original_content = content
+                    content = content.translate(str.maketrans(mapping))
+                    if content != original_content:
+                        result['changes'].append(
+                            '繁体转简体：%d 种 %d 个（白名单通用字未动）'
+                            % (len(mapping), trad['total']))
+
+        if 'traditional_words' in fix_set:
+            # 放心词表：词组级批量替换（拚命→拼命、瞭解→了解 等）。
+            # 词表只收无歧义词，可以安全批量跑；多音字词（乾X/濛X）不进表。
+            word_map = _load_traditional_word_fixes()
+            if word_map:
+                original_content = content
+                hit_total = 0
+                replaced = []
+                for old, new in word_map.items():
+                    n = content.count(old)
+                    if n:
+                        content = content.replace(old, new)
+                        replaced.append('%s→%s×%d' % (old, new, n))
+                        hit_total += n
+                if content != original_content:
+                    result['changes'].append(
+                        '放心词表转换：%d 处（%s）' % (hit_total, '、'.join(replaced)))
+
         # 勾选 encoding/bom 时写回 UTF-8；否则尽量保留原编码
         if 'encoding' in fix_set or 'bom' in fix_set:
             write_encoding = 'utf-8'
@@ -8876,6 +8974,7 @@ def run_txt_health_scan_all_task(task_id, checks=None):
                     'suspicious_chars': result['suspicious_chars'],
                     'fullwidth': result['fullwidth'],
                     'corner_quotes': result['corner_quotes'],
+                    'traditional': result.get('traditional', {}),
                     'is_readable': result['is_readable'],
                     'error': result['error']
                 })
