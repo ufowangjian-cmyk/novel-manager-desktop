@@ -665,6 +665,27 @@
             border-radius: 10px;
             font-size: 13px;
         }
+        /* 检测项分组：基础 / 文字 / 符号与乱码 */
+        .check-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px 14px;
+            padding-left: 12px;
+            border-left: 2px solid rgba(102, 126, 234, 0.3);
+        }
+        .check-group-name {
+            font-size: 11px;
+            font-weight: 600;
+            color: #7c8db5;
+            letter-spacing: 1px;
+        }
+        body.dark-mode .check-group {
+            border-left-color: rgba(102, 126, 234, 0.5);
+        }
+        body.dark-mode .check-group-name {
+            color: #8fa3cc;
+        }
         .check-items-label { font-weight: 600; color: #4a5568; }
         .check-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: #4a5568; }
         .check-item input { cursor: pointer; margin: 0; }
@@ -694,14 +715,24 @@
         <!-- 检测项目：默认全选，手动点「开始扫描」才开跑 -->
         <div class="check-items-bar" id="checkItemsBar">
             <span class="check-items-label">🔧 检测项目</span>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="encoding" checked> 编码 / BOM</label>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="line_endings" checked> 换行符</label>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="fullwidth" checked> 全角字母/数字<span class="check-items-hint">（０-９ Ａ-Ｚａ-ｚ）</span></label>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="fake_space" checked> 假空格<span class="check-items-hint">（Tab 制表符 \t）</span></label>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="traditional" checked> 繁体字残留<span class="check-items-hint">（单字级+白名单）</span></label>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="corner_quotes" checked> 方角引号<span class="check-items-hint">（「」『』）</span></label>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="brackets" checked> 符号未成对<span class="check-items-hint">（引号 / 括号 / 书名号）</span></label>
-            <label class="check-item"><input type="checkbox" class="health-check-item" value="suspicious" checked> 乱码与可疑字符<span class="check-items-hint">（最慢）</span></label>
+            <div class="check-group">
+                <span class="check-group-name">基础</span>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="encoding" checked> 编码 / BOM</label>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="line_endings" checked> 换行符</label>
+            </div>
+            <div class="check-group">
+                <span class="check-group-name">文字</span>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="fullwidth" checked> 全角字母/数字</label>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="fake_space" checked> 假空格<span class="check-items-hint">（Tab）</span></label>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="traditional" checked> 繁体字残留<span class="check-items-hint">（白名单）</span></label>
+            </div>
+            <div class="check-group">
+                <span class="check-group-name">符号与乱码</span>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="corner_quotes" checked> 方角引号<span class="check-items-hint">（「」）</span></label>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="brackets" checked> 符号未成对</label>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="suspicious" checked> 乱码与可疑字符<span class="check-items-hint">（最慢）</span></label>
+            </div>
+            <span class="check-items-hint" style="margin-left:auto;">💡 词组批量转换（拚命→拼命 等）在「修复此文件 / 一键修复」弹窗的「放心词表转换」里</span>
             <span class="check-items-hint">只勾需要的项目能快很多</span>
         </div>
 
@@ -792,6 +823,10 @@
                     <label class="fix-option">
                         <input type="checkbox" id="fixFakeSpace">
                         <span>清理 Tab 假空格（行首 Tab 移除，行中 Tab 转半角空格）</span>
+                    </label>
+                    <label class="fix-option">
+                        <input type="checkbox" id="fixTraditionalWords">
+                        <span>放心词表转换（拚命→拼命、瞭解→了解 等无歧义词组，可安全批量）</span>
                     </label>
                 </div>
                 
@@ -1136,6 +1171,13 @@
                     ? `<button class="btn btn-primary" onclick="fixSingle('${escapedPath}')">🔧 修复此文件</button>`
                     : '';
 
+                // 繁体字残留：给单本「繁→简转换」按钮（不进一键修复，多音字需人工判断）
+                const tradIssue = (item.issues || []).find(i => i.type === 'traditional');
+                const tradExamples = (item.traditional && item.traditional.examples) || [];
+                const tradBtnHtml = (tradIssue && tradExamples.length > 0)
+                    ? `<button class="btn btn-secondary" title="把检出的繁体字转成简体（白名单通用字不动）；徵/乾等多音字建议先人工看一眼" onclick="convertTradSingle('${escapedPath}')">🀄 繁→简转换（${item.traditional.total}个）</button>`
+                    : '';
+
                 // 只在检出「符号未成对」时给一次性全量高亮的入口。
                 // 全量扫描结果不含 brackets 明细，所以用 issues 的 category 判断。
                 const hasBracketIssue = (item.issues || []).some(
@@ -1190,6 +1232,7 @@
                             
                             <div class="result-actions">
                                 ${fixBtnHtml}
+                                ${tradBtnHtml}
                                 <button class="btn btn-secondary" onclick="checkSingle('${escapedPath}')">
                                     🔍 重新检测
                                 </button>
@@ -1309,6 +1352,47 @@
 
         function fixSingle(filePath) {
             showFixModal([filePath]);
+        }
+
+        // 单本繁→简转换：直接执行，不弹确认框（按钮 tooltip 里有风险提示）
+        async function convertTradSingle(filePath) {
+            const item = allResults.find(r => r.file_path === filePath);
+            const trad = item && item.traditional;
+            if (!trad || !trad.total) {
+                if (typeof showNotification === 'function') {
+                    showNotification('该书没有繁体字残留', 'info');
+                }
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/txt/fix', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        file_path: filePath,
+                        fixes: ['traditional'],
+                        create_backup: document.getElementById('createBackup') ?
+                            document.getElementById('createBackup').checked : true
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    if (typeof showNotification === 'function') {
+                        showNotification(data.message || '繁体转换完成', 'success');
+                    }
+                    // 重检刷新结果（文件已改，缓存自动失效）
+                    await checkSingle(filePath);
+                } else {
+                    if (typeof showNotification === 'function') {
+                        showNotification(data.message || '转换失败', 'error');
+                    }
+                }
+            } catch (error) {
+                if (typeof showNotification === 'function') {
+                    showNotification('转换失败: ' + error.message, 'error');
+                }
+            }
         }
         
         async function checkSingle(filePath) {
@@ -1431,6 +1515,7 @@
             if (document.getElementById('fixFullwidth') && document.getElementById('fixFullwidth').checked) fixes.push('fullwidth');
             if (document.getElementById('fixWhitespace').checked) fixes.push('trailing_whitespace');
             if (document.getElementById('fixFakeSpace') && document.getElementById('fixFakeSpace').checked) fixes.push('fake_space');
+            if (document.getElementById('fixTraditionalWords') && document.getElementById('fixTraditionalWords').checked) fixes.push('traditional_words');
             
             if (fixes.length === 0) {
                 alert('请至少选择一项修复操作');
