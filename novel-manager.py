@@ -6923,6 +6923,13 @@ def run_media_scan_all_task(task_id, media_type):
         for stem, img_path in cover_stems.items():
             if stem in txt_stems:
                 continue
+            # 系列图回退适配（2026-12-13，同步 _find_manual_cover 前缀匹配）：
+            # 图 stem 与任一书 stem 公共前缀 ≥ _MIN_COVER_PREFIX 时，该图会被
+            # 前缀回退用作那本书的封面（《心路难平.webp》配《心路难平1：…》）
+            # —— 不是改名/删书残留，不报。
+            if any(len(os.path.commonprefix([stem, t])) >= _MIN_COVER_PREFIX
+                   for t in txt_stems):
+                continue
             if _media_path_key(img_path) in ignore_keys:
                 cover_ignored += 1
                 continue
