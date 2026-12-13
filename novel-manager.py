@@ -4485,6 +4485,30 @@ def pick_cover_initial(title, fallback='书'):
 _MANUAL_COVER_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 # 前缀回退的最短公共前缀：少于这个长度视为撞名，不回退（两字书名太容易撞）
 _MIN_COVER_PREFIX = 3
+# 「剩余部分是纯装饰标记」的清洗表：【…】块、（…）块、数字、完结/分卷字、分隔符。
+# 用于两字书名的系列图回退：占巢【1-9完】→ 占巢（剩余【1-9完】纯标记，放行）；
+# 换妻日记 → 换妻（剩余"日记"是实词，不放行，防撞名）。
+import re as _re_cover
+_COVER_DECOR_RE = _re_cover.compile(r'【[^】]*】|[（(][^）)]*[）)]|\d|[完上下部集卷]|[\s\-_.]')
+
+
+def _cover_prefix_ok(n, rest_a, rest_b):
+    """公共前缀 n 是否足以认定两张名字指向同一本书的封面归属。
+
+    n ≥ _MIN_COVER_PREFIX：直接成立；
+    n ≥ 2 且任一方剩余部分「非空但清洗装饰后为空」：成立（两字真系列书，
+    如 占巢【1-9完】→ 占巢）。注意空串不算——那是图名恰好等于前缀本身
+    （换妻.webp 对 换妻日记），必须拦截。
+    """
+    def _is_mark(rest):
+        rest = rest.strip()
+        return bool(rest) and not _COVER_DECOR_RE.sub('', rest)
+
+    if n >= _MIN_COVER_PREFIX:
+        return True
+    if n >= 2 and (_is_mark(rest_a) or _is_mark(rest_b)):
+        return True
+    return False
 
 
 def _find_manual_cover(filename):
@@ -4492,8 +4516,9 @@ def _find_manual_cover(filename):
 
     （2026-12-13 同步自 Docker 版）系列书共用一张封面时无需逐本命名：
     covers/ 放《心路难平.webp》，所有「心路难平」开头的书都自动命中；
-    有精确同名图的书则直接命中。前缀 ≥ 3 字防两字名撞车
-    （《换妻日记》不会被 covers 里的《换妻.webp》误配）。返回文件名或空。
+    有精确同名图的书则直接命中。前缀 ≥ 3 字直接放行；两字前缀时看剩余
+    部分是否纯装饰标记（《占巢【1-9完】》→《占巢.webp》成立，
+    《换妻日记》→《换妻.webp》不成立）。返回文件名或空。
     """
     if not filename:
         return ''
@@ -4512,13 +4537,15 @@ def _find_manual_cover(filename):
     hit = by_stem.get(stem)
     if hit:
         return hit
-    # 前缀回退：取公共前缀最长（且 ≥ _MIN_COVER_PREFIX）的那张图；
+    # 前缀回退：取满足归属条件、公共前缀最长的图；
     # 同长时名字更短者优先（《心路难平》比《心路难平之X》更像系列主封面）
-    best, best_len = '', _MIN_COVER_PREFIX
-    for fstem, f in sorted(by_stem.items(), key=lambda kv: len(kv[0])):
+    best, best_key = '', (-1, 1 << 30)
+    for fstem, f in by_stem.items():
         n = len(os.path.commonprefix([stem, fstem]))
-        if n > best_len:
-            best, best_len = f, n
+        if n and _cover_prefix_ok(n, stem[n:], fstem[n:]):
+            key = (-n, len(fstem))
+            if key < best_key:
+                best, best_key = f, key
     return best
 
 
@@ -6923,12 +6950,12 @@ def run_media_scan_all_task(task_id, media_type):
         for stem, img_path in cover_stems.items():
             if stem in txt_stems:
                 continue
-            # 系列图回退适配（2026-12-13，同步 _find_manual_cover 前缀匹配）：
-            # 图 stem 与任一书 stem 公共前缀 ≥ _MIN_COVER_PREFIX 时，该图会被
-            # 前缀回退用作那本书的封面（《心路难平.webp》配《心路难平1：…》）
-            # —— 不是改名/删书残留，不报。
-            if any(len(os.path.commonprefix([stem, t])) >= _MIN_COVER_PREFIX
-                   for t in txt_stems):
+            # 前缀归属判定（2026-12-13，与 _find_manual_cover 同一规则）：
+            # 公共前缀 ≥3，或 ≥2 且一方剩余部分是纯装饰标记
+            # （《占巢【1-9完】》→《占巢.webp》成立）——不算删书残留。
+            if any(n and _cover_prefix_ok(n, stem[n:], t[n:])
+                   for t, n in ((t, len(os.path.commonprefix([stem, t])))
+                                for t in txt_stems)):
                 continue
             if _media_path_key(img_path) in ignore_keys:
                 cover_ignored += 1
