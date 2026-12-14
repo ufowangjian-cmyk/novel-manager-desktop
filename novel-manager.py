@@ -4750,7 +4750,16 @@ def index():
                         (search_intro and search_lower in str(n.get('intro', '')).lower())]
     
     if search_author:
-        filtered_data = [n for n in filtered_data if n.get('author', '未知作者') == search_author]
+        # 作者筛选要认马甲：详情页点「sharehersex」会带 ?author=sharehersex，
+        # 但书里的 author 存的是「了了了（sharehersex）」，用 == 精确匹配必然筛出 0 本。
+        # 用身份映射把主名和马甲并为一组，点主名或点马甲都能列出这个人的全部书
+        # （与 NAS 版行为一致）。下拉里选的原始整串不在映射中，走下面的精确匹配兜底。
+        author_group = build_author_identity_map().get(search_author)
+        if author_group:
+            filtered_data = [n for n in filtered_data
+                             if author_group.intersection(author_names_of(n.get('author') or ''))]
+        else:
+            filtered_data = [n for n in filtered_data if n.get('author', '未知作者') == search_author]
     
     if search_tag:
         filtered_data = [n for n in filtered_data if search_tag in str(n.get('tags', '')).split(',')]
