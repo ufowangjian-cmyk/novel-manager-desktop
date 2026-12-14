@@ -22,9 +22,9 @@
     {% set cover_href = detail_url_with_state((novel.file_path or '').lstrip('/')) %}
     {% if novel.cover_url %}
     <a href="{{ cover_href }}" class="random-cover" data-initial="{{ cover_initial }}" title="{{ novel.title }}">
-        <img src="{{ novel.cover_url }}" alt="{{ novel.title }} 封面" loading="lazy" referrerpolicy="no-referrer"
+        <img src="{{ novel.cover_url }}" alt="{{ novel.title }} 封面" loading="lazy" referrerpolicy="no-referrer" data-fallback="{{ novel.cover_fallback|default('') }}"
             onload="var p=this.parentElement;if(this.naturalWidth&&this.naturalHeight){var r=this.naturalWidth/this.naturalHeight;p.style.setProperty('--cover-aspect',Math.min(Math.max(r,0.62),1.35).toFixed(3));}"
-            onerror="var p=this.parentElement;if(!p.dataset.fb){p.dataset.fb=1;p.classList.add('random-cover-empty');p.textContent=p.dataset.initial;}">
+            onerror="var p=this.parentElement;if(this.dataset.fallback&&!p.dataset.fb2){p.dataset.fb2=1;this.src=this.dataset.fallback;return;}if(!p.dataset.fb){p.dataset.fb=1;p.classList.add('random-cover-empty');p.textContent=p.dataset.initial;}">
     </a>
     {% else %}
     <a href="{{ cover_href }}" class="random-cover random-cover-empty" data-initial="{{ cover_initial }}" title="{{ novel.title }}">

@@ -4422,11 +4422,12 @@ _COVER_NAME_HINTS = ('cover', '封面', 'front', 'poster', 'folder')
 _COVER_INDEX_HINTS = ('001', '01')
 
 
-def _pick_cover_image(folder, max_depth=2, limit=60):
+def _pick_cover_image(folder, max_depth=2, limit=60, name_filter=None):
     """在配图目录里挑一张当封面，返回 (所在子目录, 文件名)；没有返回 None。
 
-    配图常按章节分子目录，所以浅层递归 2 层；最多收集 60 个候选，
-    避免上千张图的大目录拖慢首页。排序固定，不会每次刷新换一张。
+    配图常按章节分子目录，所以浅层递归 2 层。排序固定，不会每次刷新换一张。
+    name_filter：None=全部；'real'=只认真封面名图（cover/封面…）；
+    'plain'=只看普通图（01 编号 / 其它，排除真封面名）。用于封面优先级分层。
     """
     candidates = []
     base_depth = folder.rstrip(os.sep).count(os.sep)
@@ -4441,24 +4442,29 @@ def _pick_cover_image(folder, max_depth=2, limit=60):
                 # 与 /api/local_image 的扩展名白名单保持一致，避免选出接口不认的图
                 if os.path.splitext(name)[1].lower() in IMAGE_MEDIA_EXTENSIONS:
                     candidates.append((root, name))
-            if len(candidates) >= limit:
-                break
     except OSError:
         return None
 
     if not candidates:
         return None
 
+    def kind(low):
+        if any(h in low for h in _COVER_NAME_HINTS):
+            return 0            # 真封面名
+        if any(h in low for h in _COVER_INDEX_HINTS):
+            return 1            # 01 / 001 这类首图编号
+        return 2                # 其它
+
     def rank(item):
         root, name = item
-        low = name.lower()
-        if any(h in low for h in _COVER_NAME_HINTS):
-            hinted = 0          # 真封面名，绝对优先
-        elif any(h in low for h in _COVER_INDEX_HINTS):
-            hinted = 1          # 01 / 001 这类首图编号
-        else:
-            hinted = 2
-        return (hinted, len(root), low)
+        return (kind(name.lower()), len(root), name.lower())
+
+    if name_filter == 'real':
+        candidates = [c for c in candidates if kind(os.path.splitext(c[1])[0].lower()) == 0]
+    elif name_filter == 'plain':
+        candidates = [c for c in candidates if kind(os.path.splitext(c[1])[0].lower()) != 0]
+    if not candidates:
+        return None
 
     return min(candidates, key=rank)
 
@@ -4495,18 +4501,25 @@ _COVER_DECOR_RE = _re_cover.compile(r'【[^】]*】|[（(][^）)]*[）)]|\d|[完
 def _cover_prefix_ok(n, rest_a, rest_b):
     """公共前缀 n 是否足以认定两张名字指向同一本书的封面归属。
 
-    n ≥ _MIN_COVER_PREFIX：直接成立；
-    n ≥ 2 且任一方剩余部分「非空但清洗装饰后为空」：成立（两字真系列书，
-    如 占巢【1-9完】→ 占巢）。注意空串不算——那是图名恰好等于前缀本身
-    （换妻.webp 对 换妻日记），必须拦截。
+    2026-12-14 收紧：旧的「n≥3 无条件成立」太宽松，把「妈妈的阳光沙滩」
+    和「妈妈的底线」（公共前缀恰好 3 字「妈妈的」）也判成同一本，误配封面。
+    判定规则（两版一致）：
+      - n ≥ 3 且任一方剩余为空：严格前缀包含，成立（基础名 vs 系列名）；
+      - n ≥ 2 且「带装饰的一方，对方必须到头（纯基础名）」：成立
+        （占巢【1-9完】→占巢、心路难平【…】→心路难平）；
+        对方若还有实词后缀则拦截（出轨【1-20完】→出轨之母、人生→人生性事之岳母）。
+    两边剩余都是实词（换妻日记→换妻、阳光沙滩→底线）一律拦截，防撞名。
     """
     def _is_mark(rest):
         rest = rest.strip()
         return bool(rest) and not _COVER_DECOR_RE.sub('', rest)
 
-    if n >= _MIN_COVER_PREFIX:
+    # 严格前缀包含：一方名字到头，另一方是它加后缀（系列基础名封面）
+    if n >= _MIN_COVER_PREFIX and (not rest_a.strip() or not rest_b.strip()):
         return True
-    if n >= 2 and (_is_mark(rest_a) or _is_mark(rest_b)):
+    # 装饰放行：带装饰的一方，对方必须是纯基础名（到头）——防双字撞名
+    if n >= 2 and ((_is_mark(rest_a) and not rest_b.strip())
+                   or (_is_mark(rest_b) and not rest_a.strip())):
         return True
     return False
 
@@ -4516,9 +4529,11 @@ def _find_manual_cover(filename):
 
     （2026-12-13 同步自 Docker 版）系列书共用一张封面时无需逐本命名：
     covers/ 放《心路难平.webp》，所有「心路难平」开头的书都自动命中；
-    有精确同名图的书则直接命中。前缀 ≥ 3 字直接放行；两字前缀时看剩余
-    部分是否纯装饰标记（《占巢【1-9完】》→《占巢.webp》成立，
-    《换妻日记》→《换妻.webp》不成立）。返回文件名或空。
+    有精确同名图的书则直接命中。前缀回退由 _cover_prefix_ok 判定：
+    一方名字到头（基础名 vs 系列名）或剩余是纯装饰标记才放行；
+    两边剩余都是实词则拦截（《妈妈的阳光沙滩》不会命中《妈妈的底线.webp》，
+    《换妻日记》不会命中《换妻.webp》，《占巢【1-9完】》→《占巢.webp》成立）。
+    返回文件名或空。
     """
     if not filename:
         return ''
@@ -4551,25 +4566,20 @@ def _find_manual_cover(filename):
 
 
 def resolve_cover_url(novel):
-    """决定「每日推荐」卡片用什么封面，没有可用封面时返回空字符串。
+    """决定「每日推荐」卡片/详情页用什么封面，返回 (主URL, 兜底URL)。
 
-    优先级（与 Docker 版一致，2026-12-08 起新增第 1 级手动封面）：
-      0. 小说目录 covers/ 下与 TXT 同名的图片 —— 用户手动管理，优先级最高
-      1. 配图目录 *_images 的本地图 —— 真封面名(cover/封面…)优先，
-         其次首图编号(01/001)，最后按路径/文件名稳定排序取第一张
-      2. 正文里的封面外链 —— 外链可能失效，前端 onerror 会退回占位
+    优先级（2026-12-14 调整，两版一致）：
+      1. 手动封面：covers/ 下与 TXT 同名的图（精确同名 → 最长公共前缀系列图）
+      2. 配图目录 *_images 的真封面名图（cover/封面/front/poster/folder）
+      3. 正文封面外链 —— 此时兜底URL = 配图目录普通图，外链失效时前端 onerror 切换
+      4. 配图目录其余图（01 编号 → 稳定排序第一张）
+      5. 占位：主URL 与兜底URL 均为空，前端渲染 cover-placeholder.webp + 书名首字
 
-    返回空字符串表示「没有封面」，由前端渲染 cover-placeholder.webp 底图 + 书名首字。
+    兜底URL 只在外链命中时给出；其余情况前端直接占位即可。
     """
     from urllib.parse import quote
 
-    # 0) 手动封面：小说目录 covers/ 下的图片（2026-12-13 同步前缀匹配：精确同名
-    #    优先，系列书回退到最长公共前缀的基础名图，见 _find_manual_cover）
     filename = novel.get('filename') or os.path.basename(str(novel.get('file_path') or ''))
-    manual = _find_manual_cover(filename)
-    if manual:
-        return f"/api/novel_cover/{quote(manual)}"
-
     folder = novel.get('image_folder') or ''
     if not folder or not os.path.isdir(folder):
         # 详情页传进来的 base_info 来自 parse_file_content_fast()，只有从正文
@@ -4577,24 +4587,41 @@ def resolve_cover_url(novel):
         # （与 Docker 版 find_cover_url 的做法一致），否则详情页永远没有封面。
         folder = (get_image_folder_for_novel(filename) if filename else None) or ''
 
-    if folder and os.path.isdir(folder):
-        picked = _pick_cover_image(folder)
-        if picked:
-            sub_folder, name = picked
-            return f"/api/local_image?folder={quote(sub_folder)}&name={quote(name)}"
+    def _local_url(picked):
+        if not picked:
+            return ''
+        sub_folder, name = picked
+        return f"/api/local_image?folder={quote(sub_folder)}&name={quote(name)}"
 
-    # 文件里声明的「封面：https://…」（parse_file_content_fast 扫头部取到的），
-    # 优先于简介/预览里的图：它在元数据区，不会混进简介正文。
+    # 1) 手动封面 covers/（精确同名优先，系列书回退最长公共前缀）——优先级最高
+    manual = _find_manual_cover(filename)
+    if manual:
+        return (f"/api/novel_cover/{quote(manual)}", '')
+
+    # 2) 配图目录里的真封面名图（cover/封面…）
+    if folder and os.path.isdir(folder):
+        url = _local_url(_pick_cover_image(folder, name_filter='real'))
+        if url:
+            return (url, '')
+
+    # 配图目录普通图（第 4 级主图，或第 3 级外链的兜底）
+    plain_url = _local_url(_pick_cover_image(folder, name_filter='plain')) if folder and os.path.isdir(folder) else ''
+
+    # 3) 正文封面外链；外链可能失效，带上配图普通图作兜底
     declared = str(novel.get('cover_url') or '').strip()
     if declared:
-        return declared
-
+        return (declared, plain_url)
     text = (novel.get('intro') or '') + '\n' + (novel.get('preview') or '')
     match = COVER_URL_RE.search(text)
     if match:
-        return match.group(1)
+        return (match.group(1), plain_url)
 
-    return ''
+    # 4) 配图目录普通图
+    if plain_url:
+        return (plain_url, '')
+
+    # 5) 占位
+    return ('', '')
 
 
 def pick_random_novel(exclude_work_id=None, prefer_rich=True):
@@ -4635,6 +4662,8 @@ def pick_random_novel(exclude_work_id=None, prefer_rich=True):
         image_folder = base_info.get('image_folder') or ''
         has_images = bool(image_folder and os.path.isdir(image_folder))
 
+        cover_url, cover_fallback = resolve_cover_url(base_info)
+
         return {
             'work_id': base_info.get('work_id', ''),
             'title': title,
@@ -4646,8 +4675,9 @@ def pick_random_novel(exclude_work_id=None, prefer_rich=True):
             'tags': tags,
             'intro': intro,
             'file_path': base_info.get('file_path', ''),
-            # 封面：正文外链 → 配图目录首图（见 resolve_cover_url）
-            'cover_url': resolve_cover_url(base_info),
+            # 封面：配图真封面名图 → 手动封面 → 外链 → 配图普通图 → 占位
+            'cover_url': cover_url,
+            'cover_fallback': cover_fallback,
             'has_images': has_images,
             'image_folder': image_folder if has_images else '',
         }
@@ -5067,9 +5097,11 @@ def novel_detail(file_path):
     # 章节名常带尾部标点（如「第4节·」），按钮上看着脏，掐掉
     resume_label = (_reading.get('chapter_text') or '').strip().strip('·・.。、-—_ ')
 
+    _cover_url, _cover_fallback = resolve_cover_url(base_info)
     return render_template('novel_detail.html',
         title=base_info['title'],
-        cover_url=resolve_cover_url(base_info),
+        cover_url=_cover_url,
+        cover_fallback=_cover_fallback,
         cover_initial=pick_cover_initial(base_info.get('title')),
         resume_line=resume_line,
         resume_label=resume_label,
@@ -6940,12 +6972,24 @@ def run_media_scan_all_task(task_id, media_type):
         except OSError as e:
             logger.warning(f"读取封面库失败（已跳过）: {covers_dir}: {e}")
 
+        # 封面归属必须用「磁盘实时 TXT 列表」判断，不能用可能滞后的 novel_data：
+        # 新加 / 刚改名的 TXT 在下次扫描进缓存前，novel_data 里还没有它，
+        # covers/ 里的同名图就会被误报成"多余封面"（与 find_orphan_media_folders 一致）。
+        # 例：从贤妻良母开始，我是怎么沦为奴隶的【完】.txt 刚加入、尚未扫描时，
+        #     其封面 从贤妻良母开始，我是怎么沦为奴隶的.webp 会被误报。
         txt_stems = {}
+        try:
+            for f in os.listdir(NOVEL_DIR):
+                if f.lower().endswith('.txt'):
+                    txt_stems.setdefault(os.path.splitext(f)[0].lower(), True)
+        except OSError as e:
+            logger.warning(f"读取小说目录失败，封面检测可能误报: {e}")
+        # novel_data 作为补充：兼容扫描子目录 / 路径非常规的情况
         for n in novel_data:
             fp = n.get('file_path') or ''
             if fp and os.path.splitext(fp)[1].lower() == '.txt':
                 txt_stems.setdefault(
-                    os.path.splitext(os.path.basename(fp))[0].lower(), n)
+                    os.path.splitext(os.path.basename(fp))[0].lower(), True)
 
         for stem, img_path in cover_stems.items():
             if stem in txt_stems:

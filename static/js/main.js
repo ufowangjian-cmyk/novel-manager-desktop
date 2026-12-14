@@ -829,11 +829,12 @@ const RandomNovel = (function () {
         // 2026-12-05 封面改成链接：点图与点标题同样进详情页（服务端 _random_card.html 同步）。
         const initial = escapeHtml((n.title || '书').slice(0, 1));
         const detailHref = escapeHtml(n.detail_url);
+        const coverFallback = escapeHtml(n.cover_fallback || '');
         const cover = n.cover_url
             ? `<a href="${detailHref}" class="random-cover" data-initial="${initial}" title="${escapeHtml(n.title)}">
-                   <img src="${escapeHtml(n.cover_url)}" alt="${escapeHtml(n.title)} 封面" loading="lazy" referrerpolicy="no-referrer"
+                   <img src="${escapeHtml(n.cover_url)}" alt="${escapeHtml(n.title)} 封面" loading="lazy" referrerpolicy="no-referrer" data-fallback="${coverFallback}"
                         onload="var p=this.parentElement;if(this.naturalWidth&&this.naturalHeight){var r=this.naturalWidth/this.naturalHeight;p.style.setProperty('--cover-aspect',Math.min(Math.max(r,0.62),1.35).toFixed(3));}"
-                        onerror="var p=this.parentElement;if(!p.dataset.fb){p.dataset.fb=1;p.classList.add('random-cover-empty');p.textContent=p.dataset.initial;}">
+                        onerror="var p=this.parentElement;if(this.dataset.fallback&&!p.dataset.fb2){p.dataset.fb2=1;this.src=this.dataset.fallback;return;}if(!p.dataset.fb){p.dataset.fb=1;p.classList.add('random-cover-empty');p.textContent=p.dataset.initial;}">
                </a>`
             : `<a href="${detailHref}" class="random-cover random-cover-empty" data-initial="${initial}" title="${escapeHtml(n.title)}">
                    <span class="random-cover-initial">${initial}</span>
