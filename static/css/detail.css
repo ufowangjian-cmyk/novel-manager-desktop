@@ -1589,3 +1589,12 @@ body.dark-mode .detail-grid > .detail-card:first-child {
 .chapter-unit > .chapter-level3 {
     margin-left: 20px;
 }
+
+/* ===== 二级折叠：三级容器整体收放（2026-12-16，与 NAS 版同步）===== */
+.chapter-unit-children.is-collapsed {
+    display: none;
+}
+/* 二级的折叠态标记在箭头自身（一级在 .chapter-group 上，两条并存不冲突） */
+.chapter-fold-arrow.is-collapsed {
+    transform: rotate(-90deg);
+}

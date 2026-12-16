@@ -268,20 +268,50 @@
                 var body = document.createElement('div');
                 body.className = 'chapter-group-body';
                 var unit = null;
+                var unitChildren = null;
                 g.children.forEach(function (el) {
                     if (levelOf(el) === 2) {
                         unit = document.createElement('div');
                         unit.className = 'chapter-unit';
+                        // 三级收进独立容器，带下级的二级也可折叠
+                        unitChildren = document.createElement('div');
+                        unitChildren.className = 'chapter-unit-children';
                         unit.appendChild(el);
+                        unit.appendChild(unitChildren);
                         body.appendChild(unit);
                     } else {
                         if (!unit) {
                             unit = document.createElement('div');
                             unit.className = 'chapter-unit';
+                            unitChildren = document.createElement('div');
+                            unitChildren.className = 'chapter-unit-children';
+                            unit.appendChild(unitChildren);
                             body.appendChild(unit);
                         }
-                        unit.appendChild(el);
+                        unitChildren.appendChild(el);
                     }
+                });
+
+                // 带下级（三级）的二级补折叠箭头：标题跳转、箭头收放
+                Array.prototype.forEach.call(body.children, function (u) {
+                    var kids = u.querySelector(':scope > .chapter-unit-children');
+                    var head2 = u.querySelector(':scope > .chapter-level2');
+                    if (!head2 || !kids || !kids.children.length) return;
+                    var arrow = document.createElement('span');
+                    arrow.className = 'chapter-fold-arrow';
+                    arrow.textContent = '▾';
+                    arrow.setAttribute('role', 'button');
+                    arrow.setAttribute('aria-label', '折叠/展开本节');
+                    head2.appendChild(arrow);
+                    // 箭头在 <a> 内，preventDefault + stopPropagation 才会只折叠不跳转
+                    (function (kidsEl, arrowEl) {
+                        arrowEl.onclick = function (e) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            var now = kidsEl.classList.toggle('is-collapsed');
+                            arrowEl.classList.toggle('is-collapsed', now);
+                        };
+                    })(kids, arrow);
                 });
                 wrap.appendChild(body);
                 frag.appendChild(wrap);
