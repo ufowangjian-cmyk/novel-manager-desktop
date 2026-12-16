@@ -150,11 +150,11 @@
             <div class="stats">
                 <span>📊 共 {{ all_chapters|length }} 个章节{% if empty_count %}（{{ empty_count }} 个空白章节，灰色不可点击）{% endif %}</span>
                 <span>📌 一级: {{ chapters_level1|length }}</span>
-                <span>📄 二级: {{ chapters_level2|length }}</span>
-                <span>📑 三级: {{ chapters_level3|length }}</span>
+                <span>📋 二级: {{ chapters_level2|length }}</span>
+                <span>📄 三级: {{ chapters_level3|length }}</span>
             </div>
 
-            <div class="chapters-tree">
+            <div class="chapters-tree" id="chaptersTree">
                 {# 空章节（仅标题、无正文）在目录里显示但灰度不可点击，与 Docker 版一致；
                     点进去是空白页，所以不该可点。阅读页 ◀▶ 仍会跳过它（路过空白章节）。 #}
                 {% for chapter in all_chapters %}
@@ -197,6 +197,100 @@
     <script src="{{ url_for('static', filename='js/reader/reader-viewer.js') }}?v={{ css_version }}"></script>
     <script src="{{ url_for('static', filename='js/viewer.min.js') }}?v={{ css_version }}"></script>
     <script>
+        // ===== 章节目录：一级折叠 + 二级两栏 =====
+        // 扁平 .chapter-item 按 level1 分组：一级通栏、可折叠；其下二级连同三级排两栏。
+        // 与 NAS 版同款交互，但本机版用 ▾ 文本箭头（无 lucide 图标库）、无懒加载。
+        function organizeChapters() {
+            var tree = document.getElementById('chaptersTree');
+            if (!tree) return;
+            var items = Array.prototype.slice.call(tree.querySelectorAll('.chapter-item'));
+            if (!items.length) return;
+
+            // 重新组织前清掉旧箭头，避免重复 append
+            items.forEach(function (el) {
+                var old = el.querySelector('.chapter-fold-arrow');
+                if (old) old.remove();
+            });
+
+            function levelOf(el) {
+                if (el.classList.contains('chapter-level1')) return 1;
+                if (el.classList.contains('chapter-level2')) return 2;
+                if (el.classList.contains('chapter-level3')) return 3;
+                return 0;
+            }
+            function titleOf(el) {
+                var t = el.querySelector('.chapter-title');
+                return t ? t.textContent.trim() : '';
+            }
+
+            var groups = [];
+            var cur = null;
+            items.forEach(function (el) {
+                var lv = levelOf(el);
+                if (lv === 1) {
+                    cur = { head: el, children: [], key: titleOf(el) };
+                    groups.push(cur);
+                } else if (cur) {
+                    cur.children.push(el);
+                } else {
+                    if (!groups.length || groups[0].head) {
+                        groups.unshift({ head: null, children: [], key: '' });
+                    }
+                    groups[0].children.push(el);
+                }
+            });
+
+            var frag = document.createDocumentFragment();
+            groups.forEach(function (g) {
+                var wrap = document.createElement('div');
+                wrap.className = 'chapter-group';
+
+                if (g.head) {
+                    var head = g.head;
+                    // 只有带下级的一级才给折叠箭头；光秃秃的一级点了没东西可收
+                    if (g.children.length) {
+                        var arrow = document.createElement('span');
+                        arrow.className = 'chapter-fold-arrow';
+                        arrow.textContent = '▾';
+                        arrow.setAttribute('role', 'button');
+                        arrow.setAttribute('aria-label', '折叠/展开本章节');
+                        head.appendChild(arrow);
+                        // 箭头在 <a> 内，preventDefault + stopPropagation 才会只折叠不跳转
+                        arrow.onclick = function (e) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            wrap.classList.toggle('is-collapsed');
+                        };
+                    }
+                    wrap.appendChild(head);
+                }
+
+                var body = document.createElement('div');
+                body.className = 'chapter-group-body';
+                var unit = null;
+                g.children.forEach(function (el) {
+                    if (levelOf(el) === 2) {
+                        unit = document.createElement('div');
+                        unit.className = 'chapter-unit';
+                        unit.appendChild(el);
+                        body.appendChild(unit);
+                    } else {
+                        if (!unit) {
+                            unit = document.createElement('div');
+                            unit.className = 'chapter-unit';
+                            body.appendChild(unit);
+                        }
+                        unit.appendChild(el);
+                    }
+                });
+                wrap.appendChild(body);
+                frag.appendChild(wrap);
+            });
+
+            tree.innerHTML = '';
+            tree.appendChild(frag);
+        }
+
         // ===== 打开配图文件夹（复用 media_detect 的逻辑） =====
         async function openFolder(filePath) {
             try {
@@ -335,7 +429,13 @@
                 }
             }
 
-            // ===== 6. 封面点击放大（复用 viewer.min，仅详情页）=====
+            // ===== 6. 章节目录：一级折叠 + 二级两栏 =====
+            // 章节条目在 DOM 里是扁平平铺的（靠 level class 区分层级），这里在前端
+            // 按「一级标题」分组：一级行通栏可折叠，其下二级（连同三级）排两栏。
+            // 无一级标题的书全部常显两栏；无下级的一级不给折叠箭头。
+            if (typeof organizeChapters === 'function') organizeChapters();
+
+            // ===== 7. 封面点击放大（复用 viewer.min，仅详情页）=====
             // reader-viewer.js 的 initViewerJS 是单例、且只收 data-viewer 图片，
             // 封面另起一个独立 Viewer 实例，避免和简介查看器互相销毁。
             var heroCoverImg = document.querySelector('.hero-cover img');
