@@ -357,6 +357,13 @@ _BARE_CHAPTER_ALT = '|'.join(_BARE_CHAPTER_WORDS)
 LEVEL1_PATTERN = re.compile(r'^\s*(?:第(?:\d+|[〇零一二三四五六七八九十百千万]+)[册集卷部]|[上下前后中终序][册集卷部])\s*[：:\s·]?\s*.*$')
 LEVEL2_PATTERN = re.compile(r'^\s*(?:第(?:\d+|[〇零一二三四五六七八九十百千万]+)[篇章]|[上下前后中终序][篇章]|' + _BARE_CHAPTER_ALT + r')\s*[：:\s·]?\s*.*$')
 LEVEL3_PATTERN = re.compile(r'^\s*(?:第(?:\d+|[〇零一二三四五六七八九十百千万]+)[节回目幕])\s*[：:\s·]?\s*.{1,30}$')
+# 裸节标题：整行恰好「第X节/回/目/幕」，无后续文字。
+# LEVEL3_PATTERN 末尾要求 .{1,30}，漏掉很多小说的裸「第一节/第二节」独立标题行；
+# 但不能把 {1,30} 改 {0,30}——那会把正文「第三节，主角登场…」整句误判成标题。
+# 严格正则单独兜底：要求整行结束，绝不吃句子（2026-12-16，与 NAS 版同步）。
+BARE_LEVEL3_PATTERN = re.compile(r'^\s*第(?:\d+|[〇零一二三四五六七八九十百千万]+)[节回目幕]\s*[：:]?\s*$')
+def is_level3(line_clean):
+    return bool(LEVEL3_PATTERN.match(line_clean) or BARE_LEVEL3_PATTERN.match(line_clean))
 
 # ===================== 日志配置 =====================
 DEBUG_MODE = CONFIG.get('debug_mode', False) or os.environ.get('DEBUG_MODE', 'false').lower() == 'true'
@@ -1913,7 +1920,7 @@ def is_chapter_line(t):
         return False
     return bool(LEVEL1_PATTERN.match(t) or
                 LEVEL2_PATTERN.match(t) or
-                LEVEL3_PATTERN.match(t))
+                is_level3(t))
 
 
 # LEVEL2_PATTERN 里的「正文/番外/后记/尾声」是裸词 + 尾部 .*$，
@@ -1936,7 +1943,7 @@ def is_chapter_line_strict(t):
     t = _clean_line(t)
     if not t:
         return False
-    if LEVEL1_PATTERN.match(t) or LEVEL3_PATTERN.match(t):
+    if LEVEL1_PATTERN.match(t) or is_level3(t):
         return True
     if not LEVEL2_PATTERN.match(t):
         return False
@@ -2003,7 +2010,7 @@ def _extract_chapter_candidates(content):
             continue
         if t[0] not in _CH_HEAD_CHARS:
             continue
-        if not (LEVEL1_PATTERN.match(t) or LEVEL2_PATTERN.match(t) or LEVEL3_PATTERN.match(t)):
+        if not (LEVEL1_PATTERN.match(t) or LEVEL2_PATTERN.match(t) or is_level3(t)):
             continue
         head = ''
         rest_len = 0
@@ -3141,9 +3148,9 @@ def parse_file_content_fast(file_path):
                 line_clean = line.strip()
                 if len(line_clean) < 10 and not re.search(r'[，。！？；：、]', line_clean):
                     continue
-                if (LEVEL1_PATTERN.match(line_clean) or 
-                    LEVEL2_PATTERN.match(line_clean) or 
-                    LEVEL3_PATTERN.match(line_clean)):
+                if (LEVEL1_PATTERN.match(line_clean) or
+                    LEVEL2_PATTERN.match(line_clean) or
+                    is_level3(line_clean)):
                     continue
                 if len(line_clean) > 15 or re.search(r'[，。！？；：、]', line_clean):
                     meta_ended = True
@@ -3157,9 +3164,9 @@ def parse_file_content_fast(file_path):
         line_clean = line.strip()
         if not line_clean or len(line_clean) > 100:
             continue
-        if (LEVEL1_PATTERN.match(line_clean) or 
-            LEVEL2_PATTERN.match(line_clean) or 
-            LEVEL3_PATTERN.match(line_clean)):
+        if (LEVEL1_PATTERN.match(line_clean) or
+            LEVEL2_PATTERN.match(line_clean) or
+            is_level3(line_clean)):
             chapter_titles.add(line_clean.lower())
             title_count += 1
             if title_count >= 200:
@@ -3666,7 +3673,7 @@ def parse_novel_details(file_path, prefetched=None):
             chapter_info = {'text': line_clean, 'line_number': i + 1, 'level': 2}
             chapters_level2.append(chapter_info)
             all_chapters.append(chapter_info)
-        elif LEVEL3_PATTERN.match(line_clean):
+        elif is_level3(line_clean):
             chapter_info = {'text': line_clean, 'line_number': i + 1, 'level': 3}
             chapters_level3.append(chapter_info)
             all_chapters.append(chapter_info)
