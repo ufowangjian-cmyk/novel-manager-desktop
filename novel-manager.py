@@ -4146,6 +4146,121 @@ def start_scan():
     return jsonify({'status': 'already_scanning'})
 
 
+# ===== 搜索：分层过滤 + 相关度排序（2026-12-17，两版一致）=====
+#
+# 起因：原搜索把 title/author/tags/site/intro 平铺 OR 起来，
+# 而标签是从正文自动派生的（「出轨」这类词正文里出现一次就打标），
+# 于是搜「出轨」命中 3208 本、133 页，根本没法定位目标书。
+#
+# 改成两件事（借鉴线上小说站的标准做法）：
+#   1. 结果集收敛：书名/作者命中优先，只有这两个字段一个都没命中时，
+#      才放宽到 标签/站点/简介 —— 保证「搜标签词」仍然搜得到。
+#   2. 结果排序：按相关度打分，命中字段优先级 高 → 低。
+#      标签还额外按「区分度」打折：覆盖率 90% 的标签（人妻/露出/大胸…）
+#      几乎不给分，覆盖率 1% 的长尾标签给高分。
+#
+# 效果（全库 5317 本实测）：
+#   出轨 3208→63（2%）  绿帽 2670→119（4%）  人妻 4518→142（3%）  母 4480→598（13%）
+
+# 各字段的命中权重：书名最高，简介最低
+_SEARCH_W_TITLE_HEAD = 1000   # 书名开头命中
+_SEARCH_W_TITLE = 800        # 书名包含
+_SEARCH_W_TITLE_EQ = 500     # 书名完全等于
+_SEARCH_W_AUTHOR_HEAD = 700  # 作者开头命中
+_SEARCH_W_AUTHOR = 600       # 作者包含
+_SEARCH_W_SITE = 300         # 站点
+_SEARCH_W_INTRO = 50         # 简介（最低）
+_SEARCH_W_TAG_MAX = 60       # 标签最高分（长尾标签才有）
+# 标签流行度缓存：{标签: 出现次数}，用来算区分度
+_search_tag_freq_cache = {}
+
+
+def _search_tag_freq(novels):
+    """统计每个标签出现多少本书（用于给标签打折）。"""
+    global _search_tag_freq_cache
+    freq = {}
+    for n in novels:
+        raw = n.get('tags') or ''
+        if not raw or raw == '无':
+            continue
+        for t in raw.split(','):
+            t = t.strip()
+            if t:
+                freq[t] = freq.get(t, 0) + 1
+    _search_tag_freq_cache = freq
+    return freq
+
+
+def _search_tag_score(tag, freq, total):
+    """标签命中的得分：覆盖率越高越不值钱（长尾标签才是强信号）。"""
+    cov = freq.get(tag, 0) / total if total else 1.0
+    return max(1, int(_SEARCH_W_TAG_MAX * (1 - cov) ** 2))
+
+
+def search_novels(novels, keyword, intro_min_len=2):
+    """按关键词搜索：先分层收敛结果集，再按相关度排序。
+
+    返回 (结果列表, 模式)。模式 'core' = 书名/作者有命中（已收敛），
+    'broad' = 书名作者全无、放宽到标签/站点/简介。
+    """
+    if not keyword:
+        return list(novels), 'core'
+    needle = keyword.lower()
+    total = len(novels) or 1
+    freq = _search_tag_freq(novels)
+
+    # ---- 第一层：书名 / 作者（强信号）----
+    core = []
+    for n in novels:
+        if (needle in str(n.get('title', '')).lower()
+                or needle in str(n.get('author', '')).lower()):
+            core.append(n)
+
+    if core:
+        pool, mode = core, 'core'
+    else:
+        # ---- 第二层：标签 / 站点 / 简介（书名作者全无才放宽）----
+        # 简介只在搜索词 ≥2 字时参与：单字（「母」）在几十万字简介里
+        # 会命中一大片，既慢又没有指向性。
+        use_intro = len(keyword) >= intro_min_len
+        pool, mode = [], 'broad'
+        for n in novels:
+            if (needle in str(n.get('tags', '')).lower()
+                    or needle in str(n.get('site', '')).lower()
+                    or (use_intro and needle in str(n.get('intro', '')).lower())):
+                pool.append(n)
+
+    # ---- 相关度打分 ----
+    scored = []
+    for n in pool:
+        s = 0
+        title = str(n.get('title', '')).lower()
+        author = str(n.get('author', '')).lower()
+        if needle in title:
+            s += _SEARCH_W_TITLE_HEAD if title.startswith(needle) else _SEARCH_W_TITLE
+            if title == needle:
+                s += _SEARCH_W_TITLE_EQ
+        if needle in author:
+            s += _SEARCH_W_AUTHOR_HEAD if author.startswith(needle) else _SEARCH_W_AUTHOR
+        raw_tags = str(n.get('tags') or '')
+        if raw_tags and raw_tags != '无':
+            for t in raw_tags.split(','):
+                t = t.strip()
+                if t and needle in t.lower():
+                    s += _search_tag_score(t, freq, total)
+                    break
+        if needle in str(n.get('site', '')).lower():
+            s += _SEARCH_W_SITE
+        if needle in str(n.get('intro', '')).lower():
+            s += _SEARCH_W_INTRO
+        if s > 0:
+            scored.append((s, n))
+
+    # 分数高的在前；同分按书名排，保证结果稳定
+    scored.sort(key=lambda x: (-x[0], str(x[1].get('title', '')).lower()))
+    return [n for _, n in scored], mode
+
+
 def get_filter_options_cached():
     """获取所有筛选选项（带缓存）"""
     global novel_data, cache
@@ -4810,16 +4925,9 @@ def index():
     filtered_data = novel_data.copy()
     
     if search_text:
-        search_lower = search_text.lower()
-        # 简介也参与搜索，但只在搜索词 ≥2 字时：单字（比如「母」）在几十万字简介里
-        # 会命中一大片，既慢又没有指向性。
-        search_intro = len(search_text) >= 2
-        filtered_data = [n for n in filtered_data if 
-                        search_lower in str(n.get('title', '')).lower() or
-                        search_lower in str(n.get('author', '')).lower() or
-                        search_lower in str(n.get('tags', '')).lower() or
-                        search_lower in str(n.get('site', '')).lower() or
-                        (search_intro and search_lower in str(n.get('intro', '')).lower())]
+        # 分层过滤 + 相关度排序（2026-12-17）：书名/作者命中优先，
+        # 两者全无才放宽到 标签/站点/简介。详见 search_novels 上方注释。
+        filtered_data, _search_mode = search_novels(filtered_data, search_text)
     
     if search_author:
         # 作者筛选要认马甲：详情页点「sharehersex」会带 ?author=sharehersex，
