@@ -4496,80 +4496,111 @@ def pick_cover_initial(title, fallback='书'):
 
 # 手动封面扩展名（2026-12-08 同步自 Docker 版：小说目录 covers/ 与 TXT 同名图）
 _MANUAL_COVER_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
-# 前缀回退的最短公共前缀：少于这个长度视为撞名，不回退（两字书名太容易撞）
-_MIN_COVER_PREFIX = 3
-# 「剩余部分是纯装饰标记」的清洗表：【…】块、（…）块、数字、完结/分卷字、分隔符。
-# 用于两字书名的系列图回退：占巢【1-9完】→ 占巢（剩余【1-9完】纯标记，放行）；
-# 换妻日记 → 换妻（剩余"日记"是实词，不放行，防撞名）。
+
+# ===== 封面匹配：统一「候选名」模型（2026-12-17 重构，两版一致）=====
+#
+# 思路：一部书可能有多种叫法（《出轨》《出轨_同人续【1-3】》
+# 《出轨_同人续：娇妻出轨日记》）。把书名拆成一串「候选名」，
+# 按「与本名越相似优先级越高」排序，逐个去 covers/ 里找同名图 —— 命中即止。
+# 规则只有一条：候选名 == 封面名。
+#
+# 候选名从哪来（每一步都是「书名减去一部分非书名成分」）：
+#   1. 原名、去掉尾部注记（【1-20完】（完）第X部）
+#   2. 主标题：切掉主副分隔符之后的副标题
+#      分隔符：_ ＿ : ： — – － ｜ | 和不在字母数字中间的连字符 -
+#   3. 主标题：切掉关系词（同人/番外/续/外传…）之后的衍生篇标记
+#   4. 主标题：「之」作分隔符 —— 但其后必须是 2~6 字描述性副标题才切，
+#      否则「绿帽之殇」「欲望之岛」这类独立作品会被误当成「绿帽」「欲望」的衍生篇
+#   5. 书名以封面名开头（系列共用封面）：《心路难平1：换妻之心路》→《心路难平.webp》
+#
+# 「之」这一条是唯一的经验规则，其余都是「减法」，不需要维护词表。
 import re as _re_cover
-_COVER_DECOR_RE = _re_cover.compile(r'【[^】]*】|[（(][^）)]*[）)]|\d|[完上下部集卷]|[\s\-_.]')
-# 「关系词」（同人 / 番外 / 续…）在书名里是「衍生篇」标记，不是实词后缀。
-# 《出轨_同人续【1-3】》应命中《出轨.webp」（同一部书的衍生篇），
-# 《出轨的诱惑_续【21-32】》不应命中《出轨.webp」（剩余里有「的诱惑」实词）。
-# 语义与 _sim_find_relation 一致：单字「续」前是继/连/持/陆时不算关系词（继续/连续/持续/陆续）。
-_COVER_RELATION_WORDS = ('同人', '番外', '外传', '外篇', '前传', '后传', '续集', '续篇')
-_COVER_CONTINUE_SKIP = '继续连持陆'
+
+# 尾部注记：【1-20完】（完）第X部 —— 纯注记，不影响是哪本书
+_COVER_TAIL_RE = _re_cover.compile(
+    r'(\s*[【\[（(][^】\]）)]*[】\]）)]'
+    r'|\s*第\s*[0-9一二三四五六七八九十百零两〇]+\s*[部卷册集篇季]\s*)+$')
+# 主副标题分隔符
+_COVER_SEP_CHARS = '_＿:：—–－｜|'
+# 连字符：只在不是字母数字分隔时才当分隔符（避免砍掉「AV-01」这类番号）
+_COVER_ASCII_HYPHEN_RE = _re_cover.compile(r'-(?![A-Za-z0-9])')
+# 关系词：衍生篇标记（与 _SIM_RELATIONS 同义）
+_COVER_RELATION_WORDS = ('同人', '同人番外', '同人续', '番外', '外传', '外篇',
+                         '前传', '后传', '续集', '续篇')
+# 「之」作分隔符时，其后副标题的长度范围
+_COVER_ZHI_MIN, _COVER_ZHI_MAX = 2, 6
 
 
-def _strip_cover_relation(text):
-    """剥掉书名里的关系词（同人 / 番外 / 续…），只留下真正的实词部分。"""
-    if not text:
-        return ''
+def _cover_bare_name(stem):
+    """去掉书名尾部的注记：【1-20完】（完）第X部。"""
+    prev, text = None, (stem or '').strip()
+    while prev != text:
+        prev = text
+        text = _COVER_TAIL_RE.sub('', text).strip()
+    return text
+
+
+def _cover_candidate_names(stem):
+    """书名的所有可能叫法，按「与本名越相似优先级越高」排序（长的在前）。"""
+    names = []
+
+    def add(name):
+        name = name.strip()
+        if name and name not in names:
+            names.append(name)
+
+    add(stem)
+    bare = _cover_bare_name(stem)
+    add(bare)
+
+    # 切分点：主副分隔符 / 关系词 / 「之」
+    cuts = set()
+    for i, ch in enumerate(bare):
+        if ch in _COVER_SEP_CHARS:
+            cuts.add(i)
+    for m in _COVER_ASCII_HYPHEN_RE.finditer(bare):
+        cuts.add(m.start())
     for word in _COVER_RELATION_WORDS:
-        text = text.replace(word, '')
-    out = []
-    for i, ch in enumerate(text):
-        if ch == '续':
-            prev = text[i - 1] if i else ''
-            if not (prev and prev in _COVER_CONTINUE_SKIP):
-                continue
-        out.append(ch)
-    return ''.join(out)
+        pos = bare.find(word)
+        if pos > 0:
+            cuts.add(pos)
+    for i, ch in enumerate(bare):
+        if ch == '之' and i > 0:
+            after = bare[i + 1:].strip()
+            if _COVER_ZHI_MIN <= len(after) <= _COVER_ZHI_MAX:
+                cuts.add(i)
+    # 从右往左切：切点越靠右，主标题越长，越具体，优先级越高
+    for i in sorted(cuts, reverse=True):
+        add(bare[:i])
+    return names
 
 
-def _cover_prefix_ok(n, rest_a, rest_b):
-    """公共前缀 n 是否足以认定两张名字指向同一本书的封面归属。
+def _cover_belongs_to_txt(cover_stem, txt_stems):
+    """封面名 cover_stem 是否属于书库里某本书（反向判定，用于「多余封面」检测）。
 
-    2026-12-14 收紧：旧的「n≥3 无条件成立」太宽松，把「妈妈的阳光沙滩」
-    和「妈妈的底线」（公共前缀恰好 3 字「妈妈的」）也判成同一本，误配封面。
-    判定规则（两版一致）：
-      - n ≥ 3 且任一方剩余为空：严格前缀包含，成立（基础名 vs 系列名）；
-      - n ≥ 2 且「带装饰的一方，对方必须到头（纯基础名）」：成立
-        （占巢【1-9完】→占巢、心路难平【…】→心路难平）；
-        对方若还有实词后缀则拦截（出轨的诱惑_续【21-32】→出轨.webp）。
-    「装饰标记」包含关系词（同人/番外/续…）：
-    《出轨_同人续【1-3】》→《出轨.webp」成立（同一部书的衍生篇）。
-    两边剩余都是实词（换妻日记→换妻、阳光沙滩→底线）一律拦截，防撞名。
+    与 _find_manual_cover 对称：某本 TXT 的候选名里包含 cover_stem，
+    或 TXT 书名以 cover_stem 开头（系列共用封面），就算归属成立。
     """
-    def _is_mark(rest):
-        rest = rest.strip()
-        if not rest:
-            return False
-        # 关系词（同人/番外/续…）先剥掉，剩下的部分再按装饰标记清洗；
-        # 全是装饰标记（含关系词）才算「带装饰的一方」。
-        rest = _strip_cover_relation(rest)
-        return not _COVER_DECOR_RE.sub('', rest)
-
-    # 严格前缀包含：一方名字到头，另一方是它加后缀（系列基础名封面）
-    if n >= _MIN_COVER_PREFIX and (not rest_a.strip() or not rest_b.strip()):
-        return True
-    # 装饰放行：带装饰的一方，对方必须是纯基础名（到头）——防双字撞名
-    if n >= 2 and ((_is_mark(rest_a) and not rest_b.strip())
-                   or (_is_mark(rest_b) and not rest_a.strip())):
-        return True
+    for t in txt_stems:
+        if cover_stem in _cover_candidate_names(t):
+            return True
+        bare = _cover_bare_name(t)
+        if len(cover_stem) >= 3 and (bare.startswith(cover_stem)
+                                     or t.startswith(cover_stem)):
+            return True
     return False
 
 
 def _find_manual_cover(filename):
-    """在小说目录 covers/ 里找封面：精确同名优先，其次最长公共前缀回退。
+    """在小说目录 covers/ 里找封面。
 
-    （2026-12-13 同步自 Docker 版）系列书共用一张封面时无需逐本命名：
-    covers/ 放《心路难平.webp》，所有「心路难平」开头的书都自动命中；
-    有精确同名图的书则直接命中。前缀回退由 _cover_prefix_ok 判定：
-    一方名字到头（基础名 vs 系列名）或剩余是纯装饰标记才放行；
-    「装饰标记」包含关系词（同人/番外/续…），所以《出轨_同人续【1-3】》能命中《出轨.webp》；
-    两边剩余都是实词则拦截（《妈妈的阳光沙滩》不会命中《妈妈的底线.webp》，
-    《换妻日记》不会命中《换妻.webp》，《占巢【1-9完】》→《占巢.webp》成立）。
+    统一候选模型：书名 → 候选名（长→短）→ 逐个精确匹配 covers/ → 命中即止。
+    详见 _cover_candidate_names 上方注释。
+
+    例：covers/ 放《出轨.webp》，则《出轨》《出轨_同人续【1-3】》
+    《出轨_同人续：娇妻出轨日记【1-13完】》都能命中。
+    反例：《妈妈的阳光沙滩》不会命中《妈妈的底线.webp》，
+    《换妻日记》不会命中《换妻.webp》（两者不是同一部书）。
     返回文件名或空。
     """
     if not filename:
@@ -4586,20 +4617,24 @@ def _find_manual_cover(filename):
         fstem, ext = os.path.splitext(f)
         if ext.lower() in exts:
             by_stem[fstem] = f
-    hit = by_stem.get(stem)
-    if hit:
-        return hit
-    # 前缀回退：取满足归属条件、公共前缀最长的图；
-    # 同长时名字更短者优先（《心路难平》比《心路难平之X》更像系列主封面）
+
+    # 1) 候选名精确匹配：长的候选优先（与本名越相似优先级越高）
+    for name in _cover_candidate_names(stem):
+        hit = by_stem.get(name)
+        if hit:
+            return hit
+
+    # 2) 系列共用封面：书名以封面名开头（取最长的那个封面名）
+    bare = _cover_bare_name(stem)
     best, best_key = '', (-1, 1 << 30)
     for fstem, f in by_stem.items():
-        n = len(os.path.commonprefix([stem, fstem]))
-        if n and _cover_prefix_ok(n, stem[n:], fstem[n:]):
-            key = (-n, len(fstem))
+        if len(fstem) < 3:
+            continue
+        if bare.startswith(fstem) or stem.startswith(fstem):
+            key = (-len(fstem), len(fstem))
             if key < best_key:
                 best, best_key = f, key
     return best
-
 
 
 def resolve_cover_url(novel):
@@ -7043,9 +7078,7 @@ def run_media_scan_all_task(task_id, media_type):
             # 前缀归属判定（2026-12-13，与 _find_manual_cover 同一规则）：
             # 公共前缀 ≥3，或 ≥2 且一方剩余部分是纯装饰标记
             # （《占巢【1-9完】》→《占巢.webp》成立）——不算删书残留。
-            if any(n and _cover_prefix_ok(n, stem[n:], t[n:])
-                   for t, n in ((t, len(os.path.commonprefix([stem, t])))
-                                for t in txt_stems)):
+            if _cover_belongs_to_txt(stem, txt_stems):
                 continue
             if _media_path_key(img_path) in ignore_keys:
                 cover_ignored += 1
