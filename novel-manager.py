@@ -4503,6 +4503,28 @@ _MIN_COVER_PREFIX = 3
 # 换妻日记 → 换妻（剩余"日记"是实词，不放行，防撞名）。
 import re as _re_cover
 _COVER_DECOR_RE = _re_cover.compile(r'【[^】]*】|[（(][^）)]*[）)]|\d|[完上下部集卷]|[\s\-_.]')
+# 「关系词」（同人 / 番外 / 续…）在书名里是「衍生篇」标记，不是实词后缀。
+# 《出轨_同人续【1-3】》应命中《出轨.webp」（同一部书的衍生篇），
+# 《出轨的诱惑_续【21-32】》不应命中《出轨.webp」（剩余里有「的诱惑」实词）。
+# 语义与 _sim_find_relation 一致：单字「续」前是继/连/持/陆时不算关系词（继续/连续/持续/陆续）。
+_COVER_RELATION_WORDS = ('同人', '番外', '外传', '外篇', '前传', '后传', '续集', '续篇')
+_COVER_CONTINUE_SKIP = '继续连持陆'
+
+
+def _strip_cover_relation(text):
+    """剥掉书名里的关系词（同人 / 番外 / 续…），只留下真正的实词部分。"""
+    if not text:
+        return ''
+    for word in _COVER_RELATION_WORDS:
+        text = text.replace(word, '')
+    out = []
+    for i, ch in enumerate(text):
+        if ch == '续':
+            prev = text[i - 1] if i else ''
+            if not (prev and prev in _COVER_CONTINUE_SKIP):
+                continue
+        out.append(ch)
+    return ''.join(out)
 
 
 def _cover_prefix_ok(n, rest_a, rest_b):
@@ -4514,12 +4536,19 @@ def _cover_prefix_ok(n, rest_a, rest_b):
       - n ≥ 3 且任一方剩余为空：严格前缀包含，成立（基础名 vs 系列名）；
       - n ≥ 2 且「带装饰的一方，对方必须到头（纯基础名）」：成立
         （占巢【1-9完】→占巢、心路难平【…】→心路难平）；
-        对方若还有实词后缀则拦截（出轨【1-20完】→出轨之母、人生→人生性事之岳母）。
+        对方若还有实词后缀则拦截（出轨的诱惑_续【21-32】→出轨.webp）。
+    「装饰标记」包含关系词（同人/番外/续…）：
+    《出轨_同人续【1-3】》→《出轨.webp」成立（同一部书的衍生篇）。
     两边剩余都是实词（换妻日记→换妻、阳光沙滩→底线）一律拦截，防撞名。
     """
     def _is_mark(rest):
         rest = rest.strip()
-        return bool(rest) and not _COVER_DECOR_RE.sub('', rest)
+        if not rest:
+            return False
+        # 关系词（同人/番外/续…）先剥掉，剩下的部分再按装饰标记清洗；
+        # 全是装饰标记（含关系词）才算「带装饰的一方」。
+        rest = _strip_cover_relation(rest)
+        return not _COVER_DECOR_RE.sub('', rest)
 
     # 严格前缀包含：一方名字到头，另一方是它加后缀（系列基础名封面）
     if n >= _MIN_COVER_PREFIX and (not rest_a.strip() or not rest_b.strip()):
@@ -4538,6 +4567,7 @@ def _find_manual_cover(filename):
     covers/ 放《心路难平.webp》，所有「心路难平」开头的书都自动命中；
     有精确同名图的书则直接命中。前缀回退由 _cover_prefix_ok 判定：
     一方名字到头（基础名 vs 系列名）或剩余是纯装饰标记才放行；
+    「装饰标记」包含关系词（同人/番外/续…），所以《出轨_同人续【1-3】》能命中《出轨.webp》；
     两边剩余都是实词则拦截（《妈妈的阳光沙滩》不会命中《妈妈的底线.webp》，
     《换妻日记》不会命中《换妻.webp》，《占巢【1-9完】》→《占巢.webp》成立）。
     返回文件名或空。
