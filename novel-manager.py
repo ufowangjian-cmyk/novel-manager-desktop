@@ -4900,18 +4900,42 @@ def _cover_candidate_names(stem):
     return names
 
 
-def _cover_belongs_to_txt(cover_stem, txt_stems):
+def _cover_attr_index(txt_stems):
+    """预处理「封面归属」判定要用的书名索引（整库只算一遍）。
+
+    原实现是拿每张封面去和全部书名逐一比对，并且每次比对都重算一遍
+    _cover_candidate_names() / _cover_bare_name()。封面 ~1200 张、
+    书 ~5300 本时就是 600 多万次重复计算，实测 22 秒，全部落在
+    「准备扫描媒体标记」阶段（界面上表现为长时间不动）。
+    这里整库算一次，封面查询退化成「1 次集合查询 + 两次 startswith 扫描」。
+    """
+    stems = list(txt_stems)
+    candidate_names = set()
+    bare_names = []
+    for t in stems:
+        candidate_names.update(_cover_candidate_names(t))
+        bare_names.append(_cover_bare_name(t))
+    return {'candidate_names': candidate_names,
+            'bare_names': bare_names,
+            'stems': stems}
+
+
+def _cover_belongs_to_txt(cover_stem, index):
     """封面名 cover_stem 是否属于书库里某本书（反向判定，用于「多余封面」检测）。
 
     与 _find_manual_cover 对称：某本 TXT 的候选名里包含 cover_stem，
     或 TXT 书名以 cover_stem 开头（系列共用封面），就算归属成立。
+    index 由 _cover_attr_index() 预先算好，**不要**在循环里重建。
     """
-    for t in txt_stems:
-        if cover_stem in _cover_candidate_names(t):
+    if cover_stem in index['candidate_names']:
+        return True
+    if len(cover_stem) < 3:
+        return False
+    for bare in index['bare_names']:
+        if bare.startswith(cover_stem):
             return True
-        bare = _cover_bare_name(t)
-        if len(cover_stem) >= 3 and (bare.startswith(cover_stem)
-                                     or t.startswith(cover_stem)):
+    for t in index['stems']:
+        if t.startswith(cover_stem):
             return True
     return False
 
@@ -7396,13 +7420,16 @@ def run_media_scan_all_task(task_id, media_type):
                 txt_stems.setdefault(
                     os.path.splitext(os.path.basename(fp))[0].lower(), True)
 
+        # 归属索引整库建一次（原实现每张封面都重算全部书名候选名，见 _cover_attr_index）
+        cover_attr_index = _cover_attr_index(txt_stems) if cover_stems else None
+
         for stem, img_path in cover_stems.items():
             if stem in txt_stems:
                 continue
             # 前缀归属判定（2026-12-13，与 _find_manual_cover 同一规则）：
             # 公共前缀 ≥3，或 ≥2 且一方剩余部分是纯装饰标记
             # （《占巢【1-9完】》→《占巢.webp》成立）——不算删书残留。
-            if _cover_belongs_to_txt(stem, txt_stems):
+            if _cover_belongs_to_txt(stem, cover_attr_index):
                 continue
             if _media_path_key(img_path) in ignore_keys:
                 cover_ignored += 1
