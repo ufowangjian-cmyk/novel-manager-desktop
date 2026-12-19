@@ -426,6 +426,13 @@
             background: #ebf8ff;
             color: #2b6cb0;
         }
+        /* 卡片里的小标题（可疑字符检测 / 分隔符残留）：深浅两套色。
+           别在 JS 里写死 #4a5568，深色模式下那是深底压深字。 */
+        .issue-section-title {
+            margin-top: 12px;
+            font-size: 0.9em;
+            color: #4a5568;
+        }
         
         .file-info-grid {
             display: grid;
@@ -650,7 +657,24 @@
             background: rgba(0,0,0,0.5);
         }
         body.dark-mode .issue-item code {
-            background: rgba(255,255,255,0.1) !important;
+            background: rgba(0,0,0,0.3) !important;
+            color: #e2e8f0;
+        }
+        /* 深色模式下问题条目本身也得转深：否则深色页面上嵌一排亮白块，
+           而 code 里的浅灰字压在浅色底上几乎看不见（分隔符残留那段最明显） */
+        body.dark-mode .issue-item.error {
+            background: rgba(229, 62, 62, 0.14);
+            color: #feb2b2;
+        }
+        body.dark-mode .issue-item.warning {
+            background: rgba(237, 137, 54, 0.14);
+            color: #fbd38d;
+        }
+        body.dark-mode .issue-item.info {
+            background: rgba(66, 153, 225, 0.14);
+            color: #90cdf4;
+        }
+        body.dark-mode .issue-section-title {
             color: #cbd5e1;
         }
         /* 检测项目勾选栏 */
@@ -1273,7 +1297,7 @@
                 }
                 
                 if (item.suspicious_chars.length > 0) {
-                    issuesHtml += '<div style="margin-top:12px;"><strong style="color:#4a5568;font-size:0.9em;">可疑字符检测：</strong></div>';
+                    issuesHtml += '<div class="issue-section-title"><strong>可疑字符检测：</strong></div>';
                     issuesHtml += '<ul class="issue-list">';
                     item.suspicious_chars.forEach(sc => {
                         const severityIcon = sc.severity === 'error' ? '❌' : '⚠️';
@@ -1297,7 +1321,7 @@
                 const sepItems = seps.items || [];
                 if (seps.count > 0 && sepItems.length > 0) {
                     const sepPath = item.file_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    issuesHtml += '<div style="margin-top:12px;"><strong style="color:#4a5568;font-size:0.9em;">分隔符残留：</strong></div>';
+                    issuesHtml += '<div class="issue-section-title"><strong>分隔符残留：</strong></div>';
                     issuesHtml += '<ul class="issue-list">';
                     sepItems.forEach(sp => {
                         issuesHtml += `<li class="issue-item warning" style="align-items:baseline;gap:8px;">
