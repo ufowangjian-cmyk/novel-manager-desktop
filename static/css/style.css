@@ -885,6 +885,9 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
 .random-cover-empty[data-chars="3"] { font-size: 1.75rem; }
 .random-cover-empty[data-chars="4"] { font-size: 1.45rem; }
 .random-cover-empty[data-chars="5"] { font-size: 1.3rem; }
+/* 2026-12-19 补上 6 字档（与 Docker 版同步）：cover_excerpt 上限就是 6 字，
+   原先只到 5 档，6 字落到基础 1.26rem，比 5 字的 1.3rem 还大，档位是断的 */
+.random-cover-empty[data-chars="6"] { font-size: 1.15rem; }
 
 .random-cover-initial {
     user-select: none;

@@ -1116,6 +1116,8 @@ body.dark-mode .similar-item:hover {
 .hero-cover-empty[data-chars="3"] { font-size: 1.62rem; }
 .hero-cover-empty[data-chars="4"] { font-size: 1.4rem; }
 .hero-cover-empty[data-chars="5"] { font-size: 1.25rem; }
+/* 2026-12-19 补上 6 字档（与 Docker 版同步，上限 6 字，原先只到 5 档） */
+.hero-cover-empty[data-chars="6"] { font-size: 1.1rem; }
 
 /* 2026-12-19 占位封面换成手绘矢量版后，深色模式不再需要压暗补丁（原补丁见 git 历史）。 */
 
