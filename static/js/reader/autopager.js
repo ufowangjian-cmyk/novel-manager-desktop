@@ -103,6 +103,15 @@
         if (typeof groupConsecutiveImages === 'function') {
             try { groupConsecutiveImages(content, window.readerCfgGalleryMin); } catch (e) {}
         }
+        // 追加段的行引用必须在这里补建（2026-12-19 修）：
+        // segments 里新段的 lines 是空的，只有 rebuildLineRefs 会填。
+        // 原来只在 init 里调过一次，于是 loadNext 里取锚点
+        // lastSeg.lines[0] 永远是 undefined，跨章分隔装饰走兜底 appendChild
+        // 落到新章末尾 —— 表现为「第1→2章之间没有分隔符，第2章之后才有」
+        // （分隔符整体晚一章）。reportCurrentPage 也因此只认第一段，
+        // 后面读到的页码不上报。NAS 版 postProcess 里就有这一句，本机版漏了。
+        // 放在画廊归组之后：归组会搬走/移除图片行，此时建映射才和真实 DOM 一致。
+        rebuildLineRefs();
         if (typeof styleChapterTitles === 'function') {
             try { styleChapterTitles(); } catch (e) {}
         }
