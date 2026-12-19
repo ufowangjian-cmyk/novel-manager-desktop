@@ -57,3 +57,8 @@ _local_backup/
 *.pat
 *.token
 _backup/
+
+# 本地备份与临时目录
+_to_delete/
+novel-manager.py.bak-*
+traditional_whitelist.json

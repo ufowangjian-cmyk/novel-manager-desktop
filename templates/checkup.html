@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>书库体检中心 - 摸鱼书架</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/config.css') }}?v={{ css_version }}">
+</head>
+<body>
+    <div class="loading-overlay" id="cuLoading" style="display:none">
+        <div class="loading-spinner"></div>
+    </div>
+
+    <div class="container">
+        <!-- 头部：与配置页/标签管理页同款结构 -->
+        <div class="header">
+            <h1>
+                <span>🩺</span>
+                书库体检中心
+            </h1>
+            <div class="header-desc">
+                媒体关联 · 文本健康 · 章节结构 · 重复书检测
+            </div>
+            <div class="button-group" id="cuTabs">
+                <button class="btn btn-primary cu-tab active" data-t="media">📷 媒体检测</button>
+                <button class="btn btn-secondary cu-tab" data-t="txt">📝 文本体检</button>
+                <button class="btn btn-secondary cu-tab" data-t="chapter">📑 章节检测</button>
+                <button class="btn btn-secondary cu-tab" data-t="dup">🔁 重复检测</button>
+                <a href="/" class="btn btn-secondary btn-back-home">
+                    🏠 返回首页
+                </a>
+            </div>
+        </div>
+
+        <!-- 内容区：各检测页面嵌入 -->
+        <div class="cu-frame-wrap">
+            <iframe class="cu-frame active" data-f="media" src="/media_detect?embed=1"></iframe>
+            <iframe class="cu-frame" data-f="txt"></iframe>
+            <iframe class="cu-frame" data-f="chapter"></iframe>
+            <iframe class="cu-frame" data-f="dup"></iframe>
+        </div>
+    </div>
+
+    <style>
+        html, body { height: 100%; }
+        body { display: flex; flex-direction: column; }
+        .container { flex: 1; display: flex; flex-direction: column; min-height: 0; width: auto; max-width: none; margin: 0 16px 16px; padding: 0; }
+        .header { flex-shrink: 0; margin-bottom: 16px; }
+        .button-group { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 0; }
+        .cu-tab { cursor: pointer; }
+        .cu-frame-wrap { flex: 1; min-height: 0; background: var(--bg-primary, #f5f6f8);
+            border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-primary); border: 1px solid var(--border-primary); }
+        .cu-frame { width: 100%; height: 100%; border: 0; background: #fff; display: none; }
+        .cu-frame.active { display: block; }
+    </style>
+
+    <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
+    <script>
+    (function(){
+        var tabBox = document.getElementById('cuTabs');
+        var tabs = tabBox.querySelectorAll('.cu-tab');
+        var frames = document.querySelectorAll('.cu-frame');
+        var loaded = {};
+
+        tabs.forEach(function(t){
+            t.addEventListener('click', function(){
+                var key = t.dataset.t;
+                tabs.forEach(function(x){
+                    var on = x === t;
+                    x.classList.toggle('active', on);
+                    x.classList.toggle('btn-primary', on);
+                    x.classList.toggle('btn-secondary', !on);
+                });
+                frames.forEach(function(f){
+                    var on = f.dataset.f === key;
+                    f.classList.toggle('active', on);
+                    if (on && !loaded[key]) {
+                        f.src = {'media':'/media_detect?embed=1','txt':'/txt_health?embed=1',
+                                 'chapter':'/chapter_check?embed=1','dup':'/dup_detect?embed=1'}[key];
+                        loaded[key] = true;
+                    }
+                });
+            });
+        });
+        loaded.media = true;
+
+        // 背景轮播：与配置页/标签页完全同款（initCarousel 默认 selector 即 .header）
+        if (typeof initCarousel === 'function') {
+            initCarousel('.header');
+        }
+    })();
+    </script>
+</body>
+</html>

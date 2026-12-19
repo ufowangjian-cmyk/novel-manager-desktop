@@ -1,5 +1,16 @@
 import sys
 import os
+
+# 书库体检核心模块（novel-audit/core）：集中管理媒体/文本/章节/重复检测
+_AUDIT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'novel-audit')
+if os.path.isdir(_AUDIT_DIR) and _AUDIT_DIR not in sys.path:
+    sys.path.insert(0, _AUDIT_DIR)
+try:
+    import core as audit_core
+except Exception as _audit_import_err:
+    audit_core = None
+    print(f"⚠️ 书库体检 core 模块加载失败：{_audit_import_err}")
+
 import random
 import logging
 import json
@@ -1202,7 +1213,7 @@ def update_background_task(task_id, **fields):
         task['updated_at'] = time.time()
 
 
-TXT_HEALTH_SCAN_LOCK_FILE = os.path.join(tempfile.gettempdir(), 'novel_manager_txt_health_scan.lock')
+TXT_HEALTH_SCAN_LOCK_FILE = os.path.join(tempfile.gettempdir(), 'novel_manager_library_scan.lock')
 
 
 class _CrossProcessLock:
@@ -1262,6 +1273,22 @@ def find_running_task(task_type):
     with background_tasks_lock:
         for task_id, task in background_tasks.items():
             if task.get('type') == task_type and task.get('status') == 'running':
+                return task_id
+    return None
+
+
+# 四项全库检测的 task 类型 —— 同一时间只允许一项在跑（体检中心四标签共用一台机器的资源）
+DETECTION_TASK_TYPES = ('media_scan_all', 'txt_health_scan_all',
+                        'chapter_scan_all', 'dup_scan_all')
+
+
+def find_running_detection_task(exclude_type=None):
+    """查找任意一项全库检测是否在跑（可排除自己那项），返回 task_id 或 None。"""
+    with background_tasks_lock:
+        for task_id, task in background_tasks.items():
+            if task.get('status') != 'running':
+                continue
+            if task.get('type') in DETECTION_TASK_TYPES and task.get('type') != exclude_type:
                 return task_id
     return None
 
@@ -7279,6 +7306,10 @@ def api_media_detect():
 #==================== 扫描所有小说媒体问题 ====================
 def run_media_scan_all_task(task_id, media_type):
     """后台执行全量媒体标记检测（含孤立配图文件夹、命名不规范的配图文件夹）。"""
+    lock = _CrossProcessLock(TXT_HEALTH_SCAN_LOCK_FILE)
+    if not lock.acquire():
+        finish_background_task(task_id, error="另一项全库检测正在进行中，请等它完成后再试")
+        return
     try:
         ignore_list = load_media_ignore_list()
         ignore_keys = {_media_path_key(item.get('file_path')) for item in ignore_list}
@@ -7473,10 +7504,18 @@ def run_media_scan_all_task(task_id, media_type):
     except Exception as e:
         traceback.print_exc()
         finish_background_task(task_id, error=e)
+    finally:
+        lock.release()
 
 
 @app.route('/api/media/scan_all', methods=['POST'])
 def api_media_scan_all():
+    existing = find_running_detection_task()
+    if existing:
+        return jsonify({
+            'success': False, 'duplicate': True, 'task_id': existing,
+            'message': '另一项全库检测正在进行中，请等它完成后再试',
+        })
     data = request.get_json(silent=True) or {}
     media_type = data.get('media_type', 'all')
     if media_type not in ('all', 'image', 'video', 'audio'):
@@ -7569,6 +7608,12 @@ def api_media_open_folder():
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
+
+
+@app.route('/checkup')
+def checkup_page():
+    """书库体检中心：统一入口页（四标签 iframe 嵌入各检测页）。"""
+    return render_template('checkup.html', css_version=int(time.time()))
 
 
 @app.route('/media_detect')
@@ -9390,7 +9435,9 @@ def run_txt_health_scan_all_task(task_id, checks=None):
     自动回退到原来的单线程串行扫描，功能不丢。
     """
     lock = _CrossProcessLock(TXT_HEALTH_SCAN_LOCK_FILE)
-    lock.acquire()
+    if not lock.acquire():
+        finish_background_task(task_id, error="另一项全库检测正在进行中，请等它完成后再试")
+        return
     try:
         novel_map = {}
         for n in list(novel_data):
@@ -9538,13 +9585,13 @@ def run_txt_health_scan_all_task(task_id, checks=None):
 @app.route('/api/txt/health_scan_all', methods=['POST'])
 def api_txt_health_scan_all():
     # 同一时间只允许一个扫描任务，避免重复点击导致并发读取同一批文件
-    existing = find_running_task('txt_health_scan_all')
+    existing = find_running_detection_task()
     if existing:
         return jsonify({
             'success': False,
             'duplicate': True,
             'task_id': existing,
-            'message': '扫描正在进行中，请勿重复点击',
+            'message': '另一项全库检测正在进行中，请等它完成后再试',
         })
 
     data = request.get_json(silent=True) or {}
@@ -9682,7 +9729,7 @@ def api_txt_restore_backup():
         return jsonify({'success': False, 'message': str(e)})
 
 
-CHAPTER_SCAN_LOCK_FILE = os.path.join(tempfile.gettempdir(), 'novel_manager_chapter_scan.lock')
+CHAPTER_SCAN_LOCK_FILE = os.path.join(tempfile.gettempdir(), 'novel_manager_library_scan.lock')
 
 
 def _novel_title_for_path(file_path):
@@ -9833,7 +9880,9 @@ def api_txt_chapter_check():
 def run_chapter_scan_all_task(task_id, rest_limit=None, checks=None, rest_limits=None):
     """后台执行全量章节检测（排版 + 缺号）。"""
     lock = _CrossProcessLock(CHAPTER_SCAN_LOCK_FILE)
-    lock.acquire()
+    if not lock.acquire():
+        finish_background_task(task_id, error="另一项全库检测正在进行中，请等它完成后再试")
+        return
     try:
         all_novels = [
             n for n in list(novel_data)
@@ -9934,7 +9983,7 @@ def run_chapter_scan_all_task(task_id, rest_limit=None, checks=None, rest_limits
 
 @app.route('/api/txt/chapter_scan_all', methods=['POST'])
 def api_txt_chapter_scan_all():
-    existing = find_running_task('chapter_scan_all')
+    existing = find_running_detection_task()
     if existing:
         return jsonify({
             'success': False,
@@ -9974,7 +10023,7 @@ def chapter_check_page():
 #   切段 → 去掉全部标点空白 → 段落算 crc32 → 倒排索引 → 算双向覆盖率
 # 只统计完全相同的段落，所以不会把「同题材」误判成同一本；
 # 必须双向覆盖率都高才算改名，否则「小书被大书收录」也会被当成重复。
-DUP_SCAN_LOCK_FILE = os.path.join(tempfile.gettempdir(), 'novel_manager_dup_scan.lock')
+DUP_SCAN_LOCK_FILE = os.path.join(tempfile.gettempdir(), 'novel_manager_library_scan.lock')
 # ==================== 重复检测忽略列表 ====================
 # 和章节检测的忽略列表分开存：这边忽略的整本书不参与段落指纹比对。
 DUP_IGNORE_FILE = os.path.join(DATA_DIR, 'dup_ignore.json')
@@ -10136,7 +10185,9 @@ def _dup_para_worker(args):
 def run_dup_scan_task(task_id, min_paras=12):
     """后台执行全量重复检测。"""
     lock = _CrossProcessLock(DUP_SCAN_LOCK_FILE)
-    lock.acquire()
+    if not lock.acquire():
+        finish_background_task(task_id, error="另一项全库检测正在进行中，请等它完成后再试")
+        return
     started = time.time()
     try:
         ignore = dup_ignore_keys()
@@ -10341,13 +10392,13 @@ def run_dup_scan_task(task_id, min_paras=12):
 @app.route('/api/dup/scan_all', methods=['POST'])
 def api_dup_scan_all():
     """启动重复检测。同一时间只允许一个任务，避免重复点击并发读同一批文件。"""
-    existing = find_running_task('dup_scan_all')
+    existing = find_running_detection_task()
     if existing:
         return jsonify({
             'success': False,
             'duplicate': True,
             'task_id': existing,
-            'message': '检测正在进行中，请勿重复点击',
+            'message': '另一项全库检测正在进行中，请等它完成后再试',
         })
 
     data = request.get_json(silent=True) or {}
@@ -10573,6 +10624,40 @@ def run_tray():
     icon.run()
 
 
+# ==================== 初始化书库体检 core ====================
+def _init_audit_core():
+    """把主程序的运行时依赖注入 core，供薄壳路由转发到集中管理的检测模块。"""
+    if audit_core is None:
+        return
+    import core.tasks as _t
+    audit_core.init({
+        'get_novel_data': lambda: novel_data,
+        'get_novel_dir': lambda: NOVEL_DIR,
+        'get_data_dir': lambda: DATA_DIR,
+        'load_json_file': load_json_file,
+        'save_json_file': save_json_file,
+        'is_path_within': is_path_within,
+        'detect_text_encoding': detect_encoding,
+        'get_file_hash': get_file_hash,
+        'read_text_for_fingerprint': read_text_for_fingerprint,
+        'read_file_with_encoding': read_file_with_encoding,
+        'get_image_folder_for_novel': get_image_folder_for_novel,
+        'safe_join': safe_join,
+        'create_task': _t.create,
+        'update_task': _t.update,
+        'find_running_task': _t.find_running,
+    })
+    for _m in ('media', 'text', 'dup'):
+        try:
+            __import__('core.' + _m, fromlist=['_bind'])._bind()
+        except Exception as _e:
+            print(f"⚠️ 书库体检 {_m} 模块绑定失败：{_e}")
+    print("✅ 书库体检 core 初始化完成")
+
+
+_init_audit_core()
+
+
 # ==================== 主入口 ====================
 if __name__ == '__main__':
     is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'
@@ -10653,6 +10738,15 @@ if __name__ == '__main__':
     
     # 必须在任何自动扫描启动之前：判断上次扫描是否被中断
     check_interrupted_scan()
+
+    # 清理上次进程遗留的全库检测锁（启动时不可能有扫描在跑，锁文件必为残留）
+    try:
+        _stale_lock = os.path.join(tempfile.gettempdir(), 'novel_manager_library_scan.lock')
+        if os.path.exists(_stale_lock):
+            os.remove(_stale_lock)
+            print("🧹 已清理上次遗留的检测锁文件")
+    except OSError:
+        pass
 
     threading.Thread(target=run_tray, daemon=True).start()
 

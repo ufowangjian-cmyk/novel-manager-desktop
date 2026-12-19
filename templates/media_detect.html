@@ -646,6 +646,13 @@
             color: #64748b;
         }
     </style>
+{% if request.args.get('embed') %}
+<style>
+  /* 嵌入模式（书库体检中心 iframe）：隐藏页面自带头部与返回按钮 */
+  .health-header, .media-header { display: none !important; }
+  body { margin: 0 !important; padding-top: 0 !important; }
+</style>
+{% endif %}
 </head>
 <body>
     <div class="media-detect-container">
