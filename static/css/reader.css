@@ -483,68 +483,196 @@ body.dark-mode .separator[data-type="ellipsis"] {
   color: var(--color-text-tertiary);
 }
 
-/* 点类 - dot */
+/* 点类 - dot
+   2026-12-19 由「一排 · 靠字距撑开」改成三点一组：中间一颗大而实、两侧小而淡。
+   取向来自排版学的 dinkus（三点/三星间断），但只留三颗，比六个点干净得多。
+   符号用 CSS 画，不吃字体、字距也不受中文字体影响。 */
 .separator[data-type="dot"] {
-  color: var(--color-highlight-quote);
-  font-size: 1.2rem;
-  letter-spacing: 8px;
-  opacity: 0.7;
-  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  min-height: 22px;
+  color: var(--color-text-quaternary);
+  opacity: 0.85;
+  transition: gap 0.3s ease, opacity 0.3s ease;
+}
+
+.separator[data-type="dot"] .sep-dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.separator[data-type="dot"] .sep-dot:nth-child(2) {
+  width: 9px;
+  height: 9px;
+  opacity: 1;
 }
 
 .separator[data-type="dot"]:hover {
+  gap: 17px;
   opacity: 1;
-  letter-spacing: 12px;
 }
 
-/* 星类 - star */
-.separator[data-type="star"] {
-  color: var(--color-highlight-quote);
-  font-size: 1.3rem;
-  letter-spacing: 6px;
-  opacity: 0.7;
-  transition: all 0.3s ease;
+/* 星类 / 花类
+   骨架是「两侧渐隐细线 + 中心一枚符号」，与 redstarblanket 的 minimal-gradient-divider
+   同构，只是把两侧 span 换成伪元素，DOM 里只多一个符号，分页测量不受影响。
+   符号颜色取深绿（--color-text-quaternary），线取 --color-separator：
+   原来这两个用的是 --color-highlight-quote（#c2412c 砖红）——那是双引号高亮色，
+   拿来当分隔符等于让装饰和正文标点抢色，2026-12-19 一并改掉。 */
+.separator[data-type="star"],
+.separator[data-type="flower"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 26px;
+  opacity: 0.8;
+  transition: gap 0.3s ease, opacity 0.3s ease;
 }
 
-.separator[data-type="star"]:hover {
+.separator[data-type="star"]::before,
+.separator[data-type="star"]::after,
+.separator[data-type="flower"]::before,
+.separator[data-type="flower"]::after {
+  content: '';
+  /* 线长自适应：容器窄时收到 56px，宽时最多 110px。
+     写死 flex-basis 在手机上的正文宽度里会显得线比字还短。 */
+  flex: 1 1 auto;
+  min-width: 56px;
+  max-width: 110px;
+  height: 1px;
+  /* 靠近中心的一端起色、远端化进纸面 */
+  background: linear-gradient(90deg, var(--color-text-quaternary), var(--color-separator) 45%, transparent);
+}
+
+.separator[data-type="star"]::before,
+.separator[data-type="flower"]::before {
+  transform: scaleX(-1);
+}
+
+.separator[data-type="star"] .sep-mark,
+.separator[data-type="flower"] .sep-mark {
+  /* 符号不用字形画：中文字体栈会把这个码位回退成比线还细的小菱形，
+     星和花当场分不出来（2026-12-19 实测）。改成 CSS 几何：
+     星 = clip-path 四角星，花 = 旋转 45° 的空心菱形。零字体依赖。 */
+  display: block;
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+  background: var(--color-text-quaternary);
+}
+
+.separator[data-type="star"] .sep-mark {
+  width: 13px;
+  height: 13px;
+  clip-path: polygon(50% 0%, 60% 40%, 100% 50%, 60% 60%,
+                     50% 100%, 40% 60%, 0% 50%, 40% 40%);
+}
+
+.separator[data-type="flower"] .sep-mark {
+  width: 11px;
+  height: 11px;
+  background: transparent;
+  border: 1px solid var(--color-text-quaternary);
+  transform: rotate(45deg);
+}
+
+.separator[data-type="star"]:hover,
+.separator[data-type="flower"]:hover {
+  gap: 22px;
   opacity: 1;
-  letter-spacing: 10px;
 }
 
 /* 线类 - line
    与跨章续读分隔装饰（贯穿线+❖）区分：短居中线、无符号、两端渐隐。
-   遮挡块方案废弃——纯色块在带噪点的容器背景上会露出色差矩形（2026-12-10 修） */
+   遮挡块方案废弃——纯色块在带噪点的容器背景上会露出色差矩形（2026-12-10 修）。
+   2026-12-19：中段颜色由砖红改为深绿，重心移到 50% 两侧对称收淡；
+   悬停时线略微伸长，给一点“这条真能点/能看”的暗示。 */
 .separator[data-type="line"] {
   height: 1px;
   width: 42%;
   margin: 38px auto;
   background: linear-gradient(90deg,
               transparent 0%,
-              var(--color-text-quaternary) 30%,
-              var(--color-highlight-quote) 50%,
-              var(--color-text-quaternary) 70%,
+              var(--color-separator) 10%,
+              var(--color-text-quaternary) 34%,
+              var(--color-text-quaternary) 66%,
+              var(--color-separator) 90%,
               transparent 100%);
-}
-
-/* 花类 - flower（其他装饰符号） */
-.separator[data-type="flower"] {
-  color: var(--color-highlight-quote);
-  font-size: 1.1rem;
-  letter-spacing: 8px;
   opacity: 0.7;
-  transition: all 0.3s ease;
+  transition: opacity 0.3s ease, width 0.4s ease;
 }
 
-.separator[data-type="flower"]:hover {
+.separator[data-type="line"]:hover {
   opacity: 1;
-  letter-spacing: 12px;
+  width: 50%;
 }
 
-/* 深色模式适配 */
-body.dark-mode .separator[data-type="dot"],
-body.dark-mode .separator[data-type="star"],
-body.dark-mode .separator[data-type="flower"] {
-  text-shadow: 0 0 3px var(--color-speech-highlight);
+/* 深色模式适配
+   原先是给字符加绿色 text-shadow 提亮；2026-12-19 起 dot/star/flower 的符号
+   改成 CSS 几何（背景/边框），没有字符也没有阴影可用，靠 --color-text-quaternary
+   在深色模式下的取值（#8cbd6e）本身够亮，不再需要补丁。 */
+
+/* 6.2.1 分隔符动效
+   正文是长时间盯着看的东西，动画只做“有口气”的量级：周期 5~14 秒、
+   幅度 1~1.12 倍，不做位移和闪烁。prefers-reduced-motion 下整套关掉，
+   与省略号那支的 ell-wave 保持同一个开关口径。 */
+@media (prefers-reduced-motion: no-preference) {
+  /* 三点：从左到右依次呼吸，像说话时的停顿 */
+  .separator[data-type="dot"] .sep-dot {
+    animation: sep-dot-breathe 2.6s ease-in-out infinite;
+  }
+  .separator[data-type="dot"] .sep-dot:nth-child(2) { animation-delay: 0.45s; }
+  .separator[data-type="dot"] .sep-dot:nth-child(3) { animation-delay: 0.9s; }
+
+  /* 星：缓慢转 45° 再回位，转到斜角时最像“闪了一下” */
+  .separator[data-type="star"] .sep-mark {
+    animation: sep-star-twinkle 8s ease-in-out infinite;
+  }
+
+  /* 花：空心菱形小幅摆动。
+     别做 45°→135° 的匀速整转：转到 90° 时菱形看起来就是个方框（实测翻车）。 */
+  .separator[data-type="flower"] .sep-mark {
+    animation: sep-flower-turn 10s ease-in-out infinite;
+  }
+
+  /* 线：整条极缓的明暗呼吸，不做扫光——扫光在正文里太抢眼 */
+  .separator[data-type="line"] {
+    animation: sep-line-breathe 5s ease-in-out infinite;
+  }
+}
+
+@keyframes sep-dot-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(0.95); }
+  50%      { opacity: 1;    transform: scale(1.08); }
+}
+
+@keyframes sep-star-twinkle {
+  0%, 100% { transform: rotate(0deg) scale(0.96); opacity: 0.8; }
+  50%      { transform: rotate(45deg) scale(1.1); opacity: 1; }
+}
+
+@keyframes sep-flower-turn {
+  0%, 100% { transform: rotate(45deg); }
+  50%      { transform: rotate(75deg); }
+}
+
+@keyframes sep-line-breathe {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 0.85; }
+}
+
+/* 悬停时交还给人：动画停下，直接给到最清楚的状态 */
+.separator[data-type="line"]:hover,
+.separator[data-type="dot"]:hover,
+.separator[data-type="star"]:hover,
+.separator[data-type="flower"]:hover {
+  animation: none;
 }
 
 /* 6.3 字号控制 */

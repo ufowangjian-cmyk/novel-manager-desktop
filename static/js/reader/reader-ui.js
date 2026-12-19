@@ -704,27 +704,28 @@ window.novelPatchConfig = (function () {
                 // 两个省略号字符各包一层 span，供波浪动画错相（CSS @keyframes ell-wave）
                 separatorDisplay = '<span class="ell-d">…</span><span class="ell-d">…</span>';
             }
-            else if (/^[○●◎·•]{2,}$/.test(textWithoutSpaces)) {
+            else if (/^[○●◎·•。・]{2,}$/.test(textWithoutSpaces)) {
                 separatorType = 'dot';
-                separatorDisplay = '·  ·  ·  ·  ·  ·';
+                separatorDisplay = '<span class="sep-dot"></span><span class="sep-dot"></span><span class="sep-dot"></span>';
             }
-            else if (/^[＊*※◇♦♢★☆]{2,}$/.test(textWithoutSpaces)) {
+            else if (/^[＊*※◇♦♢★☆❖✧⋆✽❋⁂﹡]{2,}$/.test(textWithoutSpaces)) {
                 separatorType = 'star';
-                separatorDisplay = '✦  ✦  ✦  ✦  ✦';
+                separatorDisplay = '<span class="sep-mark">✦</span>';
             }
-            else if (/^[~～—–─＝=_\-]{2,}$/.test(textWithoutSpaces)) {
+            else if (/^[~～—–─━▬■□≡=＝_－＿#＃\/／\\|｜+＋\-]{2,}$/.test(textWithoutSpaces)) {
                 separatorType = 'line';
                 separatorDisplay = '';
             }
-            else if (/^[♡♥☀☁☂✿❀🌸♪♫♩→←↑↓]{2,}$/.test(textWithoutSpaces)) {
+            else if (/^[♡♥☀☁☂☃✿❀🌸🌺🌻💐♪♫♩♬→←↑↓↔⇒]{2,}$/.test(textWithoutSpaces)) {
                 separatorType = 'flower';
-                separatorDisplay = '✧  ✧  ✧  ✧  ✧';
+                separatorDisplay = '<span class="sep-mark">✧</span>';
             }
             else {
-                const separatorChars = '[○●◎\\.·•＊*◇♦♢★☆~～—–─＝=_\\-♡♥☀☁☂✿❀🌸♪♫♩→←↑↓]';
-                if (new RegExp(`^${separatorChars}{2,}$`).test(textWithoutSpaces)) {
+                // 混用兜底：任一分隔符字符凑成的一整行（≥2 个）一律按点渲染
+                const mixedSeparator = /^[○●◎·•。・＊*◇♦♢★☆❖✧⋆✽❋⁂﹡~～—–─━▬■□≡=＝_－＿#＃\/／\\|｜+＋\-♡♥☀☁☂☃✿❀🌸🌺🌻💐♪♫♩♬→←↑↓↔⇒]{2,}$/;
+                if (mixedSeparator.test(textWithoutSpaces)) {
                     separatorType = 'dot';
-                    separatorDisplay = '·  ·  ·  ·  ·  ·';
+                    separatorDisplay = '<span class="sep-dot"></span><span class="sep-dot"></span><span class="sep-dot"></span>';
                 }
             }
 
