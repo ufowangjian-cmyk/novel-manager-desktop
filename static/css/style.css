@@ -1045,6 +1045,18 @@ body.dark-mode .random-cover {
     background-color: #2a3a2a;
 }
 
+/* 2026-12-19 深色模式下占位封面过亮：白花纹在 108~128px 的缩略尺寸下
+   占了大半面积，把整张图的平均亮度拉高，和 #1e2a1e 的卡片底不协调。
+   处理办法是只加深色规则、不动底图——在图片上叠一层暗罩压亮度，
+   浅色模式完全不受影响；不想要了删掉这条即可（底图仍在）。
+   这里是深色专用块，用 complete background 简写是安全的（含 color 置空）。 */
+body.dark-mode .random-cover-empty {
+    background:
+        linear-gradient(rgba(10, 18, 12, 0.55), rgba(10, 18, 12, 0.55)),
+        url('/static/images/cover-placeholder.webp') center / cover no-repeat,
+        linear-gradient(150deg, #24361f, #0f1a12);
+}
+
 body.dark-mode .random-title a {
     color: #a9c97f;
 }

@@ -1098,9 +1098,19 @@ body.dark-mode .similar-item:hover {
         linear-gradient(150deg, var(--color-green-primary), var(--color-green-darkest-bg));
     color: #fff;
     font-size: 2.2rem;
+    /* 注：深色模式的压暗补丁见本规则块下方 body.dark-mode .hero-cover-empty */
     font-weight: 700;
     line-height: 1;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+/* 2026-12-19 深色模式压暗占位封面，口径与 .random-cover-empty 的补丁一致：
+   在底图上叠一层暗罩，不改底图本身。浅色模式不受影响。 */
+body.dark-mode .hero-cover-empty {
+    background:
+        linear-gradient(rgba(10, 18, 12, 0.55), rgba(10, 18, 12, 0.55)),
+        url('/static/images/cover-placeholder.webp') center / cover no-repeat,
+        linear-gradient(150deg, #24361f, #0f1a12);
 }
 
 .hero-cover-initial {
