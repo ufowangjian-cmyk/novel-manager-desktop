@@ -36,6 +36,7 @@ class EmojiEditor:
         self.image_cache = {}           # 原始图片数据缓存
         self.scaled_cache = {}          # 缩放后的 PhotoImage 缓存（新增）
         self.MAX_SCALED_CACHE = 20      # 缩放缓存最大数量
+        self.thumb_cache = {}           # 列表缩略图（按 路径+mtime 缓存）
         self._checker_tile = None       # 棋盘格小图（只生成一次）
         self._checker_photo = None      # 铺满画布的棋盘格底图
         self._checker_size = (0, 0)     # 底图对应的画布尺寸
@@ -165,7 +166,16 @@ class EmojiEditor:
         table_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         
         columns = ('filename', 'keywords', 'count', 'status')
-        self.tree = ttk.Treeview(table_frame, columns=columns, show='headings', height=20)
+        # show 必须带 tree：Treeview 的 item image 只作用于 #0 列，纯 headings 模式下
+        # 这列被藏起来，缩略图就看不见。行高已在 __init__ 设成 28*scale，够放小图。
+        self.tree = ttk.Treeview(table_frame, columns=columns,
+                                 show='tree headings', height=20)
+        
+        self.tree.heading('#0', text='')
+        # 列宽要比缩略图宽出一截：tree 列没有单元格内边距，定成图宽的话
+        # 文件名会紧贴在图右边缘上，看着像被图压住
+        self.tree.column('#0', width=int(44 * self.dpi_scale),
+                         minwidth=int(44 * self.dpi_scale), stretch=False, anchor='center')
         
         self.tree.heading('filename', text='文件名', command=lambda: self.sort_by('filename'))
         self.tree.heading('keywords', text='关键词列表', command=lambda: self.sort_by('keywords'))
@@ -263,12 +273,18 @@ class EmojiEditor:
             elif len(item['keywords']) == 0:
                 status = "❌ 无关键词"
             
-            self.tree.insert('', tk.END, values=(
-                item['filename'],
-                '，'.join(item['keywords']),
-                len(item['keywords']),
-                status
-            ))
+            row = {
+                'values': (
+                    item['filename'],
+                    '，'.join(item['keywords']),
+                    len(item['keywords']),
+                    status
+                )
+            }
+            thumb = self._thumb_for(item['filename'])
+            if thumb is not None:
+                row['image'] = thumb
+            self.tree.insert('', tk.END, **row)
         
         if selected_filename:
             for item in self.tree.get_children():
@@ -296,6 +312,53 @@ class EmojiEditor:
         except OSError:
             mtime = 0
         return f"{file_path}|{mtime}"
+
+    # ==================== 列表缩略图 ====================
+    def _thumb_px(self):
+        """缩略图边长（跟随 DPI 缩放）。行高是 28*scale，24 留一点上下呼吸。"""
+        return max(16, int(24 * self.dpi_scale))
+
+    def _thumb_background(self):
+        """带透明通道的表情要合成到底色上，否则在 Treeview 里会显示成黑块。"""
+        try:
+            bg = ttk.Style().lookup('Treeview', 'background')
+            if bg:
+                r, g, b = self.root.winfo_rgb(bg)
+                return tuple(v // 256 for v in (r, g, b))
+        except Exception:
+            pass
+        return (255, 255, 255)
+
+    def _thumb_for(self, filename):
+        """列表里的小图。按「路径 + 修改时间」缓存，文件改过会自动重做。
+
+        291 张实测约 0.2 秒，同步做即可；没设表情文件夹时不显示图，
+        行为与老版本完全一致。
+        """
+        if not self.emojis_folder_path:
+            return None
+        file_path = os.path.join(self.emojis_folder_path, filename)
+        key = self._file_cache_key(file_path)
+        hit = self.thumb_cache.get(key)
+        if hit is not None:
+            return hit
+        try:
+            img = Image.open(file_path)
+            img.seek(0)                      # 动图只取第一帧
+            img = img.convert('RGBA')
+            px = self._thumb_px()
+            img.thumbnail((px, px), Image.LANCZOS)
+            canvas = Image.new('RGB', (px, px), self._thumb_background())
+            canvas.paste(img, ((px - img.width) // 2, (px - img.height) // 2), img)
+            photo = ImageTk.PhotoImage(canvas)
+        except Exception:
+            # 文件缺失 / 损坏：不出图，状态列已经标了「文件缺失」
+            return None
+        # 不清这个缓存：Treeview 的行还引用着 PhotoImage，一清空那些图就会变成
+        # 「image doesn't exist」的空洞。每张 24px 图约 2KB，几百张也就一两 MB。
+        self.thumb_cache[key] = photo
+        return photo
+
     
     def show_preview(self, filename):
         """显示预览"""
@@ -701,6 +764,7 @@ class EmojiEditor:
         folder = filedialog.askdirectory(title="选择 emojis 文件夹")
         if folder:
             self.emojis_folder_path = folder
+            self.thumb_cache.clear()
             self.update_status(f"已设置表情文件夹: {folder}")
             self.check_file_status()
             self.clear_preview()
