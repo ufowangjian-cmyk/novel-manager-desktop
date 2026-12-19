@@ -690,6 +690,107 @@
         .check-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: #4a5568; }
         .check-item input { cursor: pointer; margin: 0; }
         .check-items-hint { color: #8a94a6; font-size: 12px; }
+
+        /* ===== 忽略列表 ===== */
+        .btn-ignore {
+            background: #9b59b6;
+            color: white;
+        }
+        .btn-ignore:hover {
+            background: #8e44ad;
+        }
+        .result-actions .btn-ignore {
+            padding: 8px 20px;
+            border-radius: 6px;
+            font-size: 0.9em;
+        }
+        .btn-sm {
+            padding: 5px 12px;
+            font-size: 0.85em;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        /* 忽略管理表格比修复弹窗宽，单独放宽 */
+        .modal.modal-wide {
+            max-width: 1000px;
+            max-height: 84vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .modal.modal-wide .modal-body {
+            overflow-y: auto;
+        }
+        .ignore-stats {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
+            font-size: 0.9em;
+            color: #4a5568;
+        }
+        .ignore-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+        .ignore-table th, .ignore-table td {
+            padding: 9px 10px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+            font-size: 0.88em;
+            vertical-align: top;
+            word-break: break-word;
+        }
+        .ignore-table th {
+            background: #f7fafc;
+            color: #4a5568;
+            font-weight: 600;
+        }
+        .ignore-table th:nth-child(1), .ignore-table td:nth-child(1) { width: 26%; }
+        .ignore-table th:nth-child(2), .ignore-table td:nth-child(2) { width: 22%; }
+        .ignore-table th:nth-child(3), .ignore-table td:nth-child(3) { width: 22%; }
+        .ignore-table th:nth-child(4), .ignore-table td:nth-child(4) { width: 13%; }
+        .ignore-table th:nth-child(5), .ignore-table td:nth-child(5) { width: 17%; }
+        .ignore-reason {
+            color: #4a5568;
+            cursor: pointer;
+        }
+        .ignore-reason:hover {
+            color: #9b59b6;
+            text-decoration: underline;
+        }
+        .ignore-reason-empty {
+            color: #a0aec0;
+            font-style: italic;
+        }
+        .ignore-actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        body.dark-mode .ignore-stats {
+            color: #cbd5e1;
+        }
+        body.dark-mode .ignore-table th {
+            background: #0f1a0f;
+            color: #cbd5e1;
+        }
+        body.dark-mode .ignore-table th, body.dark-mode .ignore-table td {
+            border-bottom-color: #334d33;
+        }
+        body.dark-mode .ignore-table td {
+            color: #cbd5e1;
+        }
+        body.dark-mode .ignore-reason {
+            color: #cbd5e1;
+        }
+        body.dark-mode .ignore-reason-empty {
+            color: #6b7c93;
+        }
     </style>
 {% if request.args.get('embed') %}
 <style>
@@ -714,6 +815,7 @@
                 <div class="health-stats">
                     <span>📁 小说总数: <span class="num" id="totalNovels">{{ novel_data|length }}</span></span>
                     <span>⚠️ 问题: <span class="num" id="problemCount">0</span></span>
+                    <span>🚫 已忽略: <span class="num" id="ignoredCount">0</span></span>
                     <span>✅ 已选中: <span class="num" id="selectedCount">0</span></span>
                 </div>
             </div>
@@ -754,6 +856,7 @@
             <button class="btn btn-warning" onclick="showBackups()">
                 ♻️ 恢复备份
             </button>
+            <button class="btn btn-ignore" onclick="openIgnoreManager()">🚫 忽略管理</button>
             <button class="btn btn-outline" onclick="expandAll()">展开全部</button>
             <button class="btn btn-outline" onclick="collapseAll()">折叠全部</button>
             <span style="flex:1;"></span>
@@ -854,6 +957,26 @@
             </div>
         </div>
     </div>
+
+    <!-- 忽略列表管理弹窗 -->
+    <div class="modal-overlay" id="ignoreModal" onclick="if (event.target === this) closeIgnoreManager()">
+        <div class="modal modal-wide">
+            <div class="modal-header">
+                <h3>🚫 忽略列表管理</h3>
+                <button class="modal-close" onclick="closeIgnoreManager()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="ignore-stats">
+                    <span>已忽略: <strong id="ignoreModalCount">0</strong> 本（全量扫描会直接跳过）</span>
+                    <button class="btn btn-danger btn-sm" onclick="clearAllIgnores()">🗑️ 清空全部</button>
+                </div>
+                <div id="ignoreListContainer"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeIgnoreManager()">关闭</button>
+            </div>
+        </div>
+    </div>
     
     <script>
         let allResults = [];
@@ -904,7 +1027,8 @@
 
                 document.getElementById('progressFill').style.width = '100%';
                 document.getElementById('progressText').textContent =
-                    `扫描完成！共检测 ${data.total_checked || 0} 个文件，发现 ${data.problem_count || 0} 个问题文件`;
+                    `扫描完成！共检测 ${data.total_checked || 0} 个文件，发现 ${data.problem_count || 0} 个问题文件`
+                    + (data.ignored_count ? `（已忽略 ${data.ignored_count} 本，跳过）` : '');
                 document.getElementById('progressCount').textContent =
                     `${data.total_checked || 0} / ${data.total_checked || 0}`;
 
@@ -1049,10 +1173,12 @@
         function renderResults() {
             const container = document.getElementById('resultsContainer');
             
-            let filtered = allResults;
+            // 被忽略的书即使还在内存的 allResults 里也不显示（刚忽略时已经移除，
+            // 这里兜住「忽略完又点重新检测/切筛选」的情况）
+            let filtered = allResults.filter(item => !isIgnored(item.file_path));
             
             if (currentFilter !== 'all') {
-                filtered = allResults.filter(item => {
+                filtered = filtered.filter(item => {
                     if (currentFilter === 'error') {
                         return item.issues.some(i => i.level === 'error') || 
                                item.suspicious_chars.some(s => s.severity === 'error') ||
@@ -1246,6 +1372,9 @@
                                 ${highlightBtnHtml}
                                 <button class="btn btn-open" onclick="openTxtFile('${escapedPath}')">
                                     📂 打开文件
+                                </button>
+                                <button class="btn btn-ignore" title="以后全量体检跳过这本书" onclick="ignoreNovel('${escapedPath}')">
+                                    🚫 忽略
                                 </button>
                             </div>
                         </div>
@@ -1599,6 +1728,215 @@
             }
         }
         
+        // ==================== 忽略列表 ====================
+        // 与章节检测同一套做法：整本忽略、按 file_path、存 data/health_ignore.json，
+        // 全量扫描时后端直接跳过。粒度故意不做「只忽略某一类问题」——体检结论
+        // 一旦换选项就会变，按问题忽略会有「放开后到底还漏几项」的歧义。
+        let ignoreList = [];
+
+        // 前端也维护一份小写路径集合，渲染时先过滤掉（后端已跳过，这里只兜内存残留）
+        let ignoreKeySet = new Set();
+
+        function pathKey(p) {
+            return String(p || '').toLowerCase().replace(/\//g, '\\');
+        }
+
+        function isIgnored(filePath) {
+            return ignoreKeySet.has(pathKey(filePath));
+        }
+
+        function rebuildIgnoreKeySet() {
+            ignoreKeySet = new Set(ignoreList.map(it => pathKey(it.file_path)));
+        }
+
+        async function loadIgnoreList() {
+            try {
+                const resp = await fetch('/api/txt/health_ignore/list');
+                const data = await resp.json();
+                ignoreList = data.success ? (data.ignore_list || []) : [];
+            } catch (e) {
+                ignoreList = [];
+            }
+            rebuildIgnoreKeySet();
+            document.getElementById('ignoredCount').textContent = ignoreList.length;
+            document.getElementById('ignoreModalCount').textContent = ignoreList.length;
+        }
+
+        // 结果卡片点「忽略」：连体检结论一起存下来，回头能想起为什么放过
+        async function ignoreNovel(filePath) {
+            const item = allResults.find(r => pathKey(r.file_path) === pathKey(filePath));
+            let summary = '';
+            if (item) {
+                const errorCount = item.issues.filter(i => i.level === 'error').length +
+                                   item.suspicious_chars.filter(s => s.severity === 'error').length;
+                const warningCount = item.issues.filter(i => i.level === 'warning').length +
+                                     item.suspicious_chars.filter(s => s.severity === 'warning').length;
+                const parts = [];
+                if (errorCount) parts.push(`${errorCount} 错误`);
+                if (warningCount) parts.push(`${warningCount} 警告`);
+                if (!item.is_readable) parts.push('无法读取');
+                summary = parts.length ? parts.join('、') : '正常';
+            }
+
+            const reason = prompt('忽略原因（可留空）：\n以后全量体检会跳过这本书', '');
+            if (reason === null) return;  // 取消
+
+            try {
+                const resp = await fetch('/api/txt/health_ignore/add', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ file_path: filePath, reason: reason, summary: summary })
+                });
+                const data = await resp.json();
+                if (!data.success) {
+                    if (typeof showNotification === 'function') showNotification(data.message || '忽略失败', 'warning');
+                    else alert(data.message || '忽略失败');
+                    return;
+                }
+
+                allResults = allResults.filter(r => pathKey(r.file_path) !== pathKey(filePath));
+                expandedPaths.delete(filePath);
+                selectedFiles.delete(filePath);
+                document.getElementById('selectedCount').textContent = selectedFiles.size;
+                renderResults();
+                await loadIgnoreList();
+                if (typeof showNotification === 'function') showNotification('已加入忽略列表', 'success');
+            } catch (e) {
+                if (typeof showNotification === 'function') showNotification('忽略失败: ' + e.message, 'error');
+                else alert('忽略失败: ' + e.message);
+            }
+        }
+
+        async function openIgnoreManager() {
+            document.getElementById('ignoreModal').classList.add('active');
+            await loadIgnoreList();
+            renderIgnoreList();
+        }
+
+        function closeIgnoreManager() {
+            document.getElementById('ignoreModal').classList.remove('active');
+        }
+
+        function renderIgnoreList() {
+            const box = document.getElementById('ignoreListContainer');
+
+            if (!ignoreList.length) {
+                box.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">📭</div>
+                        <h3>还没有忽略任何书</h3>
+                        <p>在结果卡片里点「🚫 忽略」，以后全量扫描就会跳过这些书</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const rows = ignoreList.map(item => {
+                const p = escapeHtml(item.file_path || '');
+                return `
+                    <tr>
+                        <td>${escapeHtml(item.title || item.file_path)}</td>
+                        <td>${escapeHtml(item.summary || '—')}</td>
+                        <td>
+                            <span class="ignore-reason${item.reason ? '' : ' ignore-reason-empty'}"
+                                  onclick="editIgnoreReason('${encodeURIComponent(item.file_path).replace(/'/g, '%27')}')"
+                                  title="点击修改备注">${item.reason ? escapeHtml(item.reason) : '点击添加备注'}</span>
+                        </td>
+                        <td>${item.added_at ? new Date(item.added_at).toLocaleString() : '—'}</td>
+                        <td>
+                            <div class="ignore-actions">
+                                <button class="btn btn-secondary btn-sm"
+                                        onclick="editIgnoreReason('${encodeURIComponent(item.file_path).replace(/'/g, '%27')}')">✏️ 备注</button>
+                                <button class="btn btn-danger btn-sm"
+                                        onclick="removeIgnore('${encodeURIComponent(item.file_path).replace(/'/g, '%27')}')">取消忽略</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            box.innerHTML = `
+                <table class="ignore-table">
+                    <thead>
+                        <tr>
+                            <th>📖 书名</th>
+                            <th>📊 体检结论</th>
+                            <th>📝 备注</th>
+                            <th>📅 添加时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            `;
+        }
+
+        async function editIgnoreReason(encodedPath) {
+            const filePath = decodeURIComponent(encodedPath);
+            const item = ignoreList.find(it => pathKey(it.file_path) === pathKey(filePath));
+            const current = item ? (item.reason || '') : '';
+            const reason = prompt('忽略备注：', current);
+            if (reason === null) return;
+
+            try {
+                const resp = await fetch('/api/txt/health_ignore/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ file_path: filePath, reason: reason })
+                });
+                const data = await resp.json();
+                if (!data.success) {
+                    alert(data.message || '更新失败');
+                    return;
+                }
+                await loadIgnoreList();
+                renderIgnoreList();
+            } catch (e) {
+                alert('更新失败: ' + e.message);
+            }
+        }
+
+        async function removeIgnore(encodedPath) {
+            const filePath = decodeURIComponent(encodedPath);
+            if (!confirm('取消忽略这本书？下次全量扫描会重新检测它。')) return;
+
+            try {
+                const resp = await fetch('/api/txt/health_ignore/remove', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ file_path: filePath })
+                });
+                const data = await resp.json();
+                if (!data.success) {
+                    alert(data.message || '取消失败');
+                    return;
+                }
+                await loadIgnoreList();
+                renderIgnoreList();
+            } catch (e) {
+                alert('取消失败: ' + e.message);
+            }
+        }
+
+        async function clearAllIgnores() {
+            if (!ignoreList.length) return;
+            if (!confirm(`清空全部 ${ignoreList.length} 条忽略记录？下次全量扫描会重新检测它们。`)) return;
+
+            try {
+                const resp = await fetch('/api/txt/health_ignore/clear', { method: 'POST' });
+                const data = await resp.json();
+                if (!data.success) {
+                    alert(data.message || '清空失败');
+                    return;
+                }
+                await loadIgnoreList();
+                renderIgnoreList();
+                renderResults();
+            } catch (e) {
+                alert('清空失败: ' + e.message);
+            }
+        }
+
         function confirmClearAll() {
             if (confirm('清空所有检测结果？')) {
                 allResults = [];
@@ -1623,6 +1961,9 @@
             
             // 不再自动扫描：先让人选检测项目，点「开始扫描」才开跑
             initHealthItems();
+
+            // 忽略数量要在扫描前就显示出来
+            loadIgnoreList();
         });
     </script>
 </body>

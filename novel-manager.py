@@ -9471,6 +9471,17 @@ def run_txt_health_scan_all_task(task_id, checks=None):
             fp = n.get('file_path')
             if fp and os.path.exists(fp):
                 novel_map[fp] = n
+
+        # 忽略列表：整本跳过（用户已认可的误报）。跳过的书不进结果、也不进缓存，
+        # 缓存清理时顺带把它的旧条目删掉，取消忽略后会重新实检一次。
+        ignore_keys = health_ignore_keys()
+        ignored_count = 0
+        if ignore_keys:
+            for fp in list(novel_map):
+                if _media_path_key(fp) in ignore_keys:
+                    novel_map.pop(fp, None)
+                    ignored_count += 1
+
         total = len(novel_map)
         update_background_task(task_id, total=total, current=0, message='正在检测 TXT 文件...')
 
@@ -9595,12 +9606,13 @@ def run_txt_health_scan_all_task(task_id, checks=None):
         finish_background_task(task_id, result={
             'success': True,
             'total_checked': checked,
+            'ignored_count': ignored_count,
             'problem_count': problem_count,
             'results': results
         })
         logger.info(
             f"TXT 体检完成 - 检查 {checked} 个文件（缓存命中 {cached_count}, 实检 {len(jobs)}）, "
-            f"发现问题 {problem_count} 个"
+            f"忽略 {ignored_count}, 发现问题 {problem_count} 个"
         )
     except Exception as e:
         traceback.print_exc()
@@ -9631,6 +9643,122 @@ def api_txt_health_scan_all():
         daemon=True
     ).start()
     return jsonify({'success': True, 'task_id': task_id})
+
+
+# ==================== TXT 体检忽略列表 ====================
+# 与另外三项检测（媒体 / 章节 / 重复）同一套做法：一份 json、按文件粒度、
+# 路径指纹统一走 _media_path_key()、写前用 is_path_within() 校验目录。
+# 故意不合并成一张表：四项的粒度不同（重复能忽略"某一对"，章节记"缺号 N 章"），
+# 合并只会让"这本书在 A 检查里可以放过、在 B 检查里必须修"表达不出来。
+HEALTH_IGNORE_FILE = os.path.join(DATA_DIR, 'health_ignore.json')
+
+
+def load_health_ignore_list():
+    """加载 TXT 体检忽略列表（保证返回 list）。"""
+    data = load_json_file(HEALTH_IGNORE_FILE, [])
+    if not isinstance(data, list):
+        return []
+    return [item for item in data if isinstance(item, dict) and item.get('file_path')]
+
+
+def save_health_ignore_list(items):
+    """保存 TXT 体检忽略列表。"""
+    return save_json_file(HEALTH_IGNORE_FILE, list(items or []))
+
+
+def health_ignore_keys():
+    """忽略列表的路径指纹集合，扫描时用它跳文件。"""
+    return {_media_path_key(item.get('file_path'))
+            for item in load_health_ignore_list()}
+
+
+@app.route('/api/txt/health_ignore/list')
+def api_health_ignore_list():
+    """忽略列表"""
+    items = load_health_ignore_list()
+    for item in items:
+        item['title'] = item.get('title') or os.path.splitext(
+            os.path.basename(item.get('file_path') or ''))[0]
+    return jsonify({'success': True, 'ignore_list': items})
+
+
+@app.route('/api/txt/health_ignore/add', methods=['POST'])
+def api_health_ignore_add():
+    """忽略某本书（以后全量体检直接跳过）"""
+    data = request.get_json(silent=True) or {}
+    file_path = str(data.get('file_path', '') or '').strip()
+    reason = str(data.get('reason', '') or '').strip()
+    summary = str(data.get('summary', '') or '').strip()
+
+    if not file_path:
+        return jsonify({'success': False, 'message': '文件路径不能为空'})
+
+    real_path = os.path.realpath(file_path)
+    if not is_path_within(NOVEL_DIR, real_path):
+        return jsonify({'success': False, 'message': '路径不合法'})
+
+    items = load_health_ignore_list()
+    key = _media_path_key(real_path)
+    for item in items:
+        if _media_path_key(item.get('file_path')) == key:
+            return jsonify({'success': False, 'message': '已在忽略列表中'})
+
+    items.append({
+        'file_path': real_path,
+        'title': os.path.splitext(os.path.basename(real_path))[0],
+        'reason': reason,
+        'summary': summary,        # 忽略时的体检结论，方便回头想起为什么忽略
+        'added_at': datetime.now().isoformat(),
+    })
+    save_health_ignore_list(items)
+    return jsonify({'success': True, 'message': '已加入忽略列表'})
+
+
+@app.route('/api/txt/health_ignore/remove', methods=['POST'])
+def api_health_ignore_remove():
+    """取消忽略"""
+    data = request.get_json(silent=True) or {}
+    file_path = str(data.get('file_path', '') or '').strip()
+    if not file_path:
+        return jsonify({'success': False, 'message': '文件路径不能为空'})
+
+    target = _media_path_key(file_path)
+    items = load_health_ignore_list()
+    save_health_ignore_list(
+        [item for item in items if _media_path_key(item.get('file_path')) != target]
+    )
+    return jsonify({'success': True, 'message': '已取消忽略'})
+
+
+@app.route('/api/txt/health_ignore/clear', methods=['POST'])
+def api_health_ignore_clear():
+    """清空忽略列表"""
+    save_health_ignore_list([])
+    return jsonify({'success': True, 'message': '已清空忽略列表'})
+
+
+@app.route('/api/txt/health_ignore/update', methods=['POST'])
+def api_health_ignore_update():
+    """改忽略备注"""
+    data = request.get_json(silent=True) or {}
+    file_path = str(data.get('file_path', '') or '').strip()
+    reason = str(data.get('reason', '') or '').strip()
+    if not file_path:
+        return jsonify({'success': False, 'message': '文件路径不能为空'})
+
+    target = _media_path_key(file_path)
+    items = load_health_ignore_list()
+    found = False
+    for item in items:
+        if _media_path_key(item.get('file_path')) == target:
+            item['reason'] = reason
+            found = True
+            break
+    if not found:
+        return jsonify({'success': False, 'message': '忽略项不存在'})
+
+    save_health_ignore_list(items)
+    return jsonify({'success': True, 'message': '备注已更新'})
 
 
 @app.route('/api/txt/fix', methods=['POST'])
