@@ -1,0 +1,49 @@
+{#
+  占位封面正文：取书名开头最多 6 个字（2026-12-19 由「只取首字」改成 4~6 字）。
+
+  规则（按顺序）：
+    · 纯拉丁书名按单词取前两个，避免把单词切成「TheGre」这种
+    · 有主副标题分隔符（：_ ｜ — 【 （ …）且分隔符落在第 4 字之后：
+      取到分隔符为止，副标题不进封面 ——「日日偷欢4：你老婆真好肏」→「日日偷欢」
+    · 否则取书名开头最多 limit 字；跳过数字、标点与空白，
+      「2012春之文祭」→「春之文祭」，「《暗河》」→「暗河」
+    · 书名本来就不足 limit 字就全部显示，不加省略号（留白比省略号干净）
+    · 「2024」这类纯数字书名退回第一段字符（数字总比空着强）
+
+  做成宏是因为「随机推荐卡片」和「详情页 hero」两处都要用：
+  两处各写一遍必然走样。卡片还有一条 JS 等价实现（static/js/main.js 的
+  coverExcerpt()），改这里时要同步改那边。
+
+  用法：{% from '_cover_excerpt.html' import cover_excerpt %} → {{ cover_excerpt(title) }}
+#}
+{% macro cover_excerpt(title, limit=6, fallback='书') -%}
+{%- set text = (title or '')|trim -%}
+{%- set head = text.lstrip('《〈<「『(（[【 ') -%}
+{%- if not text -%}
+{{- fallback -}}
+{%- elif head[:1].isascii() and head[:1].isalpha() -%}
+{%- set words = head.replace('》', ' ').replace('〉', ' ').split() -%}
+{%- if words -%}{{- words[:2]|join(' ')|truncate(16, True, '') -}}{%- else -%}{{- fallback -}}{%- endif -%}
+{%- else -%}
+{%- set sep = namespace(pos=-1) -%}
+{%- for ch in text -%}
+{%- if sep.pos < 0 and ch in '：:—–－｜|_＿【〔［(（「' -%}{%- set sep.pos = loop.index0 -%}{%- endif -%}
+{%- endfor -%}
+{%- set stop = sep.pos if sep.pos >= 4 else 99999 -%}
+{#- 书名以数字开头时保留这段数字：「12年娇妻…」→「12年娇妻绽放」。
+    否则跳数字后只剩孤零零的「年」。这段数字按 1 个字计入长度。 -#}
+{%- set lead = namespace(digits='', on=True) -%}
+{%- for ch in text if lead.on -%}
+{%- if ch.isdigit() -%}{%- set lead.digits = lead.digits ~ ch -%}{%- else -%}{%- set lead.on = False -%}{%- endif -%}
+{%- endfor -%}
+{%- set ns = namespace(txt=lead.digits, n=(1 if lead.digits else 0)) -%}
+{%- set skipn = lead.digits|length -%}
+{%- for ch in text -%}
+{%- if ns.n < limit and loop.index0 >= skipn and loop.index0 < stop and ch.isalnum() and not ch.isdigit() -%}
+{%- set ns.txt = ns.txt ~ ch -%}
+{%- set ns.n = ns.n + 1 -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if ns.txt -%}{{- ns.txt -}}{%- else -%}{{- text|replace(' ', '')|truncate(limit, True, '') -}}{%- endif -%}
+{%- endif -%}
+{%- endmacro %}

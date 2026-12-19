@@ -12,22 +12,23 @@
    progress / tags / intro / file_path / work_id / cover_url
 
    封面：cover_url 由后端 resolve_cover_url() 决定（正文外链 → 配图目录首图），
-   为空表示没有封面，此时渲染占位样式：cover-placeholder.webp 底图 + 书名首字，
+   为空表示没有封面，此时渲染占位样式：cover-placeholder.svg 底图 + 书名开头 6 字，
    与 Docker 版一致。图片加载失败时同样退回这个占位样式，不会出现破图。
 #}
 <div class="random-card" data-work-id="{{ novel.work_id }}">
 
-    {% set cover_initial = (novel.title or '书')[:1] %}
+    {% from '_cover_excerpt.html' import cover_excerpt %}
+    {% set cover_initial = cover_excerpt(novel.title) %}
     {# 封面即入口：点图与点标题同样进详情页（2026-12-05）。用 <a> 保证语义与可新标签打开 #}
     {% set cover_href = detail_url_with_state((novel.file_path or '').lstrip('/')) %}
     {% if novel.cover_url %}
-    <a href="{{ cover_href }}" class="random-cover" data-initial="{{ cover_initial }}" title="{{ novel.title }}">
+    <a href="{{ cover_href }}" class="random-cover" data-initial="{{ cover_initial }}" data-chars="{{ cover_initial|length }}" title="{{ novel.title }}">
         <img src="{{ novel.cover_url }}" alt="{{ novel.title }} 封面" loading="lazy" referrerpolicy="no-referrer" data-fallback="{{ novel.cover_fallback|default('') }}"
             onload="var p=this.parentElement;if(this.naturalWidth&&this.naturalHeight){var r=this.naturalWidth/this.naturalHeight;p.style.setProperty('--cover-aspect',Math.min(Math.max(r,0.62),1.35).toFixed(3));}"
             onerror="var p=this.parentElement;if(this.dataset.fallback&&!p.dataset.fb2){p.dataset.fb2=1;this.src=this.dataset.fallback;return;}if(!p.dataset.fb){p.dataset.fb=1;p.classList.add('random-cover-empty');p.textContent=p.dataset.initial;}">
     </a>
     {% else %}
-    <a href="{{ cover_href }}" class="random-cover random-cover-empty" data-initial="{{ cover_initial }}" title="{{ novel.title }}">
+    <a href="{{ cover_href }}" class="random-cover random-cover-empty" data-initial="{{ cover_initial }}" data-chars="{{ cover_initial|length }}" title="{{ novel.title }}">
         <span class="random-cover-initial">{{ cover_initial }}</span>
     </a>
     {% endif %}

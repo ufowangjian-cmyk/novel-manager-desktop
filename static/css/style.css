@@ -853,21 +853,38 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
     filter: brightness(1.06);
 }
 
-/* 占位封面：cover-placeholder.svg 底图 + 书名首字（与 Docker 版一致）。
-   2026-12-19 换成用户手绘的矢量版（旧的 cover-placeholder.webp 留在同目录，可随时回退）。
+/* 占位封面：cover-placeholder.svg 底图 + 书名开头 4~6 字（与 Docker 版一致）。
+   2026-12-19 换成用户手绘的矢量版（旧的 cover-placeholder.webp 留在同目录，可随时回退）；
+   同日把正文从「只取首字」改成取书名开头最多 6 字，缩略尺寸下也能认出是哪本书。
    底图不存在时浏览器会跳过这一层、回退到渐变，所以删掉图也不会破。
    字号写在这里而不只写在 .random-cover-initial 上：图片加载失败时
-   onerror 会把内容直接替换成纯文本，不带 span，得靠父级字号撑起来。 */
+   onerror 会把内容直接替换成纯文本，不带 span，得靠父级字号撑起来；
+   所以字号档位挂在父级的 data-chars 上，两条降级路径共用同一套排布。 */
 .random-cover-empty {
     background:
         url('/static/images/cover-placeholder.svg') center / cover no-repeat,
         linear-gradient(150deg, var(--tool-green-light), var(--tool-green-dark));
     color: #fff;
-    font-size: 2.4rem;
+    /* 默认档就是最长档：万一出现意外长度也只会偏小，不会溢出 */
+    font-size: 1.26rem;
     font-weight: 700;
-    line-height: 1;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    padding: 6px 8px;
+    text-align: center;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    /* 4~6 字时让浏览器把行宽分匀（3+3、3+2），避免「5+1」这种孤字 */
+    text-wrap: balance;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
+
+/* 字数越多字号越小：卡片封面约 104×140，6 个字靠缩字号 + 折行才放得下 */
+.random-cover-empty[data-chars="1"] { font-size: 2.4rem; }
+.random-cover-empty[data-chars="2"] { font-size: 2rem; }
+.random-cover-empty[data-chars="3"] { font-size: 1.75rem; }
+.random-cover-empty[data-chars="4"] { font-size: 1.45rem; }
+.random-cover-empty[data-chars="5"] { font-size: 1.3rem; }
 
 .random-cover-initial {
     user-select: none;

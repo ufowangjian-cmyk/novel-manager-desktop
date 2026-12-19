@@ -798,6 +798,41 @@ const RandomNovel = (function () {
     }
 
     // 与服务端 templates/_random_card.html 保持一致，改一边要同步另一边
+    // 占位封面正文：规则与 templates/_cover_excerpt.html 等价——先按主副标题分隔符截断
+    // （分隔符落在第 4 字之后才用），再取开头最多 6 字，跳过数字标点。
+    // 卡片封面只有约 104×140，字多了靠 CSS 的 data-chars 档位缩字号 + 折行放下。
+    function coverExcerpt(title, limit = 6) {
+        const text = (title || '').trim();
+        if (!text) return '书';
+        const head = text.replace(/^[《〈<「『(（\[【\s]+/, '');
+        if (/^[A-Za-z]/.test(head)) {
+            const words = head.replace(/[》〉]/g, ' ').split(/\s+/).filter(Boolean);
+            if (words.length) return words.slice(0, 2).join(' ').slice(0, 16);
+        }
+        const seps = '：:—–－｜|_＿【〔［(（「';
+        let sepPos = -1;
+        for (let i = 0; i < text.length; i++) {
+            if (seps.includes(text[i])) { sepPos = i; break; }
+        }
+        const stop = sepPos >= 4 ? sepPos : 99999;
+        // 书名以数字开头时保留这段数字（「12年娇妻…」→「12年娇妻绽放」），
+        // 不然「12」被当噪声跳过、封面只剩孤零零的「年」。这段数字按 1 个字计。
+        const leadMatch = text.match(/^\d+/);
+        const lead = leadMatch ? leadMatch[0] : '';
+        let out = lead;
+        let count = lead ? 1 : 0;
+        for (let i = lead.length; i < text.length && i < stop; i++) {
+            if (count >= limit) break;
+            const ch = text[i];
+            if (/\d/.test(ch)) continue;
+            if (/[\p{L}\p{N}]/u.test(ch)) {
+                out += ch;
+                count += 1;
+            }
+        }
+        return out || text.replace(/\s+/g, '').slice(0, limit);
+    }
+
     function buildRandomCardHTML(n) {
         const meta = [];
         // 作者可能很长（含马甲），包一层 .random-meta-text 让 CSS 省略；title 保留全名
@@ -825,18 +860,21 @@ const RandomNovel = (function () {
                <div class="random-intro">${escapeHtml(n.intro)}</div>`
             : `<div class="random-intro random-intro-empty">这本书没有可显示的简介，点开看看正文吧。</div>`;
 
-        // 封面：有真图显示图；没有则「占位底图 + 书名首字」（与模板保持一致）
+        // 封面：有真图显示图；没有则「占位底图 + 书名开头 6 字」（与模板保持一致）
         // 2026-12-05 封面改成链接：点图与点标题同样进详情页（服务端 _random_card.html 同步）。
-        const initial = escapeHtml((n.title || '书').slice(0, 1));
+        // 2026-12-19 正文由「首字」改成开头最多 6 字，data-chars 驱动 CSS 字号档位。
+        const initialText = coverExcerpt(n.title);
+        const initial = escapeHtml(initialText);
+        const initialChars = [...initialText].length;
         const detailHref = escapeHtml(n.detail_url);
         const coverFallback = escapeHtml(n.cover_fallback || '');
         const cover = n.cover_url
-            ? `<a href="${detailHref}" class="random-cover" data-initial="${initial}" title="${escapeHtml(n.title)}">
+            ? `<a href="${detailHref}" class="random-cover" data-initial="${initial}" data-chars="${initialChars}" title="${escapeHtml(n.title)}">
                    <img src="${escapeHtml(n.cover_url)}" alt="${escapeHtml(n.title)} 封面" loading="lazy" referrerpolicy="no-referrer" data-fallback="${coverFallback}"
                         onload="var p=this.parentElement;if(this.naturalWidth&&this.naturalHeight){var r=this.naturalWidth/this.naturalHeight;p.style.setProperty('--cover-aspect',Math.min(Math.max(r,0.62),1.35).toFixed(3));}"
                         onerror="var p=this.parentElement;if(this.dataset.fallback&&!p.dataset.fb2){p.dataset.fb2=1;this.src=this.dataset.fallback;return;}if(!p.dataset.fb){p.dataset.fb=1;p.classList.add('random-cover-empty');p.textContent=p.dataset.initial;}">
                </a>`
-            : `<a href="${detailHref}" class="random-cover random-cover-empty" data-initial="${initial}" title="${escapeHtml(n.title)}">
+            : `<a href="${detailHref}" class="random-cover random-cover-empty" data-initial="${initial}" data-chars="${initialChars}" title="${escapeHtml(n.title)}">
                    <span class="random-cover-initial">${initial}</span>
                </a>`;
 

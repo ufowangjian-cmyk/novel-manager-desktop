@@ -1091,18 +1091,31 @@ body.dark-mode .similar-item:hover {
     display: block;
 }
 
-/* 占位态：底图 + 书名首字，与 .random-cover-empty 同一套降级 */
+/* 占位态：底图 + 书名开头 4~6 字，与 .random-cover-empty 同一套降级与字号档位 */
 .hero-cover-empty {
     background:
         url('/static/images/cover-placeholder.svg') center / cover no-repeat,
         linear-gradient(150deg, var(--color-green-primary), var(--color-green-darkest-bg));
     color: #fff;
-    font-size: 2.2rem;
-    /* 注：深色模式的压暗补丁见本规则块下方 body.dark-mode .hero-cover-empty */
+    /* 默认档就是最长档：意外长度只会偏小，不会溢出 */
+    font-size: 1.2rem;
     font-weight: 700;
-    line-height: 1;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    padding: 8px 10px;
+    text-align: center;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
+
+/* 字数越多字号越小（hero 封面宽约 128px） */
+.hero-cover-empty[data-chars="1"] { font-size: 2.2rem; }
+.hero-cover-empty[data-chars="2"] { font-size: 1.9rem; }
+.hero-cover-empty[data-chars="3"] { font-size: 1.62rem; }
+.hero-cover-empty[data-chars="4"] { font-size: 1.4rem; }
+.hero-cover-empty[data-chars="5"] { font-size: 1.25rem; }
 
 /* 2026-12-19 占位封面换成手绘矢量版后，深色模式不再需要压暗补丁（原补丁见 git 历史）。 */
 
