@@ -839,6 +839,7 @@
                 <span class="check-group-name">符号与乱码</span>
                 <label class="check-item"><input type="checkbox" class="health-check-item" value="corner_quotes" checked> 方角引号<span class="check-items-hint">（「」）</span></label>
                 <label class="check-item"><input type="checkbox" class="health-check-item" value="brackets" checked> 符号未成对</label>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="separators" checked> 分隔符残留<span class="check-items-hint">（阅读页渲染不出）</span></label>
                 <label class="check-item"><input type="checkbox" class="health-check-item" value="suspicious" checked> 乱码与可疑字符<span class="check-items-hint">（最慢）</span></label>
             </div>
             <span class="check-items-hint" style="margin-left:auto;">💡 词组批量转换（拚命→拼命 等）在「修复此文件 / 一键修复」弹窗的「放心词表转换」里</span>
@@ -1290,6 +1291,27 @@
                     issuesHtml += '</ul>';
                 }
                 
+                // 分隔符残留：整行只有符号，阅读页渲染不出分隔线，会原样显示成一串符号。
+                // 点行号 → EmEditor 跳到那一行（/open_file_ajax 的 line 参数，仅 EmEditor 生效）。
+                const seps = item.separators || {};
+                const sepItems = seps.items || [];
+                if (seps.count > 0 && sepItems.length > 0) {
+                    const sepPath = item.file_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    issuesHtml += '<div style="margin-top:12px;"><strong style="color:#4a5568;font-size:0.9em;">分隔符残留：</strong></div>';
+                    issuesHtml += '<ul class="issue-list">';
+                    sepItems.forEach(sp => {
+                        issuesHtml += `<li class="issue-item warning" style="align-items:baseline;gap:8px;">
+                            <span>⚠️</span>
+                            <button style="padding:1px 8px;font-size:0.82em;line-height:1.6;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;opacity:0.8;cursor:pointer;white-space:nowrap;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.8" title="在 EmEditor 里跳到第 ${sp.line} 行" onclick="openTxtFileAtLine('${sepPath}', ${sp.line})">第 ${sp.line} 行</button>
+                            <code style="font-size:0.9em;background:rgba(0,0,0,0.06);padding:1px 6px;border-radius:4px;">${escapeHtml(sp.text)}</code>
+                        </li>`;
+                    });
+                    if (seps.truncated) {
+                        issuesHtml += `<li class="issue-item info"><span>ℹ️</span><span class="issue-text">还有 ${seps.count - sepItems.length} 行未列出（共 ${seps.count} 行）</span></li>`;
+                    }
+                    issuesHtml += '</ul>';
+                }
+                
                 if (!issuesHtml && item.is_readable) {
                     issuesHtml = '<p style="color:#48bb78;">✅ 文件健康，未发现问题</p>';
                 }
@@ -1561,6 +1583,38 @@
         }
         
         // 打开 TXT 文件；highlight=true 时额外附带 EmEditor 的全量高亮宏
+        // 分隔符残留的行号按钮：只跳行，不跑高亮宏
+        // （/open_file_ajax 的 highlight 与 line 互斥，宏里的 SetActivePoint 会盖掉 /l 定位）
+        function openTxtFileAtLine(filePath, line) {
+            const loadingOverlay = document.getElementById('loadingOverlay');
+            if (loadingOverlay) loadingOverlay.style.display = 'flex';
+
+            let encodedPath = filePath;
+            if (!filePath.includes('%')) {
+                encodedPath = encodeURIComponent(filePath);
+            }
+
+            fetch(`/open_file_ajax/${encodedPath}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({line: line})
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (loadingOverlay) loadingOverlay.style.display = 'none';
+                    if (typeof showNotification === 'function') {
+                        showNotification(data.success ? `已跳到第 ${line} 行` : `打开失败：${data.error || '未知错误'}`,
+                                          data.success ? 'success' : 'error');
+                    }
+                })
+                .catch(error => {
+                    if (loadingOverlay) loadingOverlay.style.display = 'none';
+                    if (typeof showNotification === 'function') {
+                        showNotification(`请求失败：${error.message}`, 'error');
+                    }
+                });
+        }
+
         function openTxtFile(filePath, highlight) {
             // 复用 common.js 中的 openFile 函数
             if (typeof openFile === 'function') {

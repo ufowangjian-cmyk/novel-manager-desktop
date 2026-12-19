@@ -1918,6 +1918,98 @@ _IMG_MARK_RE = re.compile(r'\[\s*img\s*[:：]?[^\]]*\]', re.IGNORECASE)
 _SEPARATOR_RE = re.compile(
     r'^[\d\s\-/\\\.=_*#~·•。・．—–─━▬■□≡█○●◎＊※◇♦♢★☆❖✧⋆✽❋⁂﹡◆♡♥✿❀🌸🌺🌻💐☀☁☂☃♪♫♩♬→←↑↓↔⇒+＋＝－＿＃｜／＼|]{2,}$'
 )
+
+# ==================== 阅读页分隔符规则（唯一来源） ====================
+# 阅读页 static/js/reader/reader-ui.js 的 separatorDisplay 按下面五类判断整行符号行：
+# 命中就渲染成几何图形（三点 / 四角星 / 空心菱形 / 渐隐线），不命中则原样显示成一行符号。
+#
+# 体检的 'separators' 项要挑的正是「不命中」的那批：整行只有符号、看着像分隔线，
+# 阅读页里却是一串乱码似的字符。判定必须和前端共用这一份字符集，不要另写一套。
+# !!! 改这里的字符集时：reader-ui.js 的 separatorDisplay 要同步改，
+#     并把 _SEPARATOR_RULE_VERSION 加一，否则体检缓存里的旧结果会继续撒谎。
+_SEPARATOR_RULE_VERSION = 1
+
+_SEP_CH_ELLIPSIS = '…⋯'
+_SEP_CH_DOT = '○●◎·•。・．'
+_SEP_CH_STAR = '＊*※◇♦♢★☆❖✧⋆✽❋⁂﹡◆'
+_SEP_CH_LINE = '~～—–─━▬■□≡█=＝_－＿#＃/／\\|｜+＋-'
+_SEP_CH_FLOWER = '♡♥☀☁☂☃✿❀🌸🌺🌻💐♪♫♩♬→←↑↓↔⇒'
+_SEP_CH_ALL = (_SEP_CH_DOT + _SEP_CH_STAR
+               + _SEP_CH_LINE + _SEP_CH_FLOWER)
+
+_SEP_ELLIPSIS_RE = re.compile(r'^(?:[%s]{2,}|\.{3,})$' % re.escape(_SEP_CH_ELLIPSIS))
+_SEP_DOT_RE = re.compile(r'^[%s]{2,}$' % re.escape(_SEP_CH_DOT))
+_SEP_STAR_RE = re.compile(r'^[%s]{2,}$' % re.escape(_SEP_CH_STAR))
+_SEP_LINE_RE = re.compile(r'^[%s]{2,}$' % re.escape(_SEP_CH_LINE))
+_SEP_FLOWER_RE = re.compile(r'^[%s]{2,}$' % re.escape(_SEP_CH_FLOWER))
+# 混用兜底：任一分隔符字符凑满一行（≥2 个），前端一律按三点渲染。
+# 注意不含省略号（…⋯）：前端 mixed 集合里就没有它，所以「……-」「——……」这类
+# 省略号配别的符号的行前端渲染不出来，属残留 —— 这里必须跟着不认。
+_SEP_MIXED_RE = re.compile(r'^[%s]{2,}$' % re.escape(_SEP_CH_ALL))
+
+_SEP_WS_RE = re.compile(r'[\s\u3000]+')
+# 含字母/数字/汉字/下划线的行是正文；先用这条廉价正则筛掉绝大多数行，再细判
+_SEP_TEXTY_RE = re.compile(r'\w')
+# 含引号/问号/感叹号的行是对话或语气（桌面脚本里的「B 类」），不是装饰分隔线。
+# 少了这条，「“……”」这种整行无语的对话会被当成残留成百上千条报出来。
+_SEP_DIALOG_RE = re.compile(r'[“”"\'‘’「」『』？！]')
+
+
+def reader_separator_kind(text):
+    """按阅读页口径判断整行会被渲染成哪类分隔符，不是分隔行返回 None。
+
+    与 is_separator_line() 明确分工：那个是「元数据分隔行」的宽松版（放行数字和空白），
+    给简介解析用；这里只认前端 separatorDisplay 的五类，不放行数字。
+    """
+    t = _SEP_WS_RE.sub('', text or '')
+    if len(t) < 2:
+        return None
+    if _SEP_ELLIPSIS_RE.match(t):
+        return 'ellipsis'
+    if _SEP_DOT_RE.match(t):
+        return 'dot'
+    if _SEP_STAR_RE.match(t):
+        return 'star'
+    if _SEP_LINE_RE.match(t):
+        return 'line'
+    if _SEP_FLOWER_RE.match(t):
+        return 'flower'
+    if _SEP_MIXED_RE.match(t):
+        return 'mixed'
+    return None
+
+
+def scan_separator_lines(content, max_items=200):
+    """挑出「看着像分隔线、阅读页却当正文原样显示」的行。
+
+    口径与桌面的 check-separator-lines.ps1 一致：
+      - 已识别：命中阅读页五类，正常，只计数不报
+      - 残留：整行只有符号/标点，但五类都不认 → 阅读页里就是一行乱码似的符号
+    三类明确不报：含数字的（'＊＊＊7＊＊' 那种多半是人工编号残留，误报率高，
+    要查用脚本的 C 类）、含引号/问号/感叹号的（对话或语气，脚本里的 B 类，
+    「“……”」这种整行无语的对白一条就能刷出几百行噪声）、含字母汉字的（正文）。
+    包裹符（【……】）照样报，只提示「看内容」。
+    """
+    recognized = 0
+    findings = []
+    total = 0
+    for no, raw in enumerate(content.splitlines(), 1):
+        t = raw.strip()
+        if len(t) < 2:
+            continue
+        if _SEP_TEXTY_RE.search(t):
+            continue
+        if _SEP_DIALOG_RE.search(t):
+            continue
+        kind = reader_separator_kind(t)
+        if kind:
+            recognized += 1
+            continue
+        total += 1
+        if len(findings) < max_items:
+            findings.append({'line': no, 'text': t[:120]})
+    return {'count': total, 'items': findings,
+            'truncated': total > len(findings), 'recognized': recognized}
 # 纯日期行
 _PURE_DATE_RE = re.compile(r'^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[日]?$')
 # 日期（不要求整行）
@@ -8824,6 +8916,7 @@ def check_txt_health(file_path, checks=None):
         'corner_quotes': {},
         'brackets': {},
         'structure': {},
+        'separators': {},
         'trailing_whitespace': {'count': 0, 'total_lines': 0},
         'file_size': 0,
         'is_readable': True,
@@ -9103,6 +9196,20 @@ def check_txt_health(file_path, checks=None):
                 result['issues'].append(_issue(
                     'brackets', 'warning',
                     '%s 未成对：%s' % (pair, '；'.join(parts))
+                ))
+
+        # 分隔符残留：整行只有符号，看着像分隔线，但阅读页五类都不认，
+        # 会原样显示成一串符号（'……-' '【……】' 这类手打混排最常见）。
+        # 只报告不扣分 —— 出自作者手打，不是文件损坏。
+        if _want_check(checks, 'separators'):
+            sep = scan_separator_lines(content)
+            result['separators'] = sep
+            if sep['count']:
+                first = sep['items'][0]['line'] if sep['items'] else 0
+                result['issues'].append(_issue(
+                    'separators', 'warning',
+                    '分隔符残留 %d 行：整行只有符号，阅读页渲染不出分隔线，会原样显示%s'
+                    % (sep['count'], '（首个在第 %d 行）' % first if first else '')
                 ))
 
         # 评分：只对影响阅读的问题扣分，装饰性问题不参与计分
@@ -9408,7 +9515,12 @@ def _checks_signature(checks):
         wl_mtime = int(os.stat(TRADITIONAL_WHITELIST_FILE).st_mtime)
     except OSError:
         wl_mtime = 0
-    return 'v3-%d-%s' % (wl_mtime, '-'.join(sorted(set(checks))) if checks else 'ALL')
+    items = sorted(set(checks)) if checks else []
+    # 分隔符检测的字符集跟着阅读页规则走，规则一改旧结果就不可信；
+    # 单独给这一项带规则版本号，只让它自己的缓存失效，不牵动其它检测项重扫。
+    if not checks or 'separators' in items:
+        items.append('separators@r%d' % _SEPARATOR_RULE_VERSION)
+    return 'v3-%d-%s' % (wl_mtime, '-'.join(items) if items else 'ALL')
 
 
 def _chapter_cache_signature(checks, rest_limit, rest_limits):
@@ -9510,6 +9622,7 @@ def run_txt_health_scan_all_task(task_id, checks=None):
                     'fullwidth': result['fullwidth'],
                     'corner_quotes': result['corner_quotes'],
                     'traditional': result.get('traditional', {}),
+                    'separators': result.get('separators', {}),
                     'is_readable': result['is_readable'],
                     'error': result['error']
                 })
