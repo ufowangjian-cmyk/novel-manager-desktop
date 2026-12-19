@@ -10362,12 +10362,16 @@ def run_dup_scan_task(task_id, min_paras=12):
         total = len(novels)
         update_background_task(task_id, total=total, current=0, message='正在提取段落指纹...')
 
-        items = []                       # [{title, path, n}]
-        para2books = defaultdict(list)   # 段落指纹 -> 书序号列表
+        items = []                      # [{title, path, n}]
+        # 段落 -> 书序号，两段式存：绝大多数段落只出现在一本书里，先只存一个 int；
+        # 真撞段了（全库仅 3.8 万条）才升级成 list。以前无脑给每段建 list，
+        # 1118 万段落时白扔 600 MB 的 list 对象 + 1 GB 尾部空间，峰值干到 2.8 GB。
+        para_first = {}                 # 段落指纹 -> 首次出现的书序号
+        para_more = {}                  # 段落指纹 -> [书序号...]（只在 >=2 本时存在）
         last_progress = 0.0
 
         def absorb(path, hashes, title):
-            """把一本书的指纹并进 items / para2books（串行回退与并行共用）。"""
+            """把一本书的指纹并进 items / para_first / para_more（串行回退与并行共用）。"""
             if hashes:
                 idx = len(items)
                 items.append({
@@ -10376,7 +10380,15 @@ def run_dup_scan_task(task_id, min_paras=12):
                     'n': len(hashes),
                 })
                 for h in hashes:
-                    para2books[h].append(idx)
+                    first = para_first.get(h)
+                    if first is None:
+                        para_first[h] = idx
+                        continue
+                    lst = para_more.get(h)
+                    if lst is None:
+                        para_more[h] = [first, idx]
+                    else:
+                        lst.append(idx)   # 每本书的指纹是 set，同一本不会重复进来
 
         def push_progress(i):
             nonlocal last_progress
@@ -10425,9 +10437,11 @@ def run_dup_scan_task(task_id, min_paras=12):
 
         # 只留跨书出现的段落；出现太广的当套话丢掉
         shared_paras = {
-            h: lst for h, lst in para2books.items()
+            h: lst for h, lst in para_more.items()
             if 2 <= len(lst) <= _DUP_MAX_BOOKS_PER_PARA
         }
+        # 单本段落表到这里没用了，早点放掉，别和后面的 pair_counts 抢内存
+        del para_first, para_more
 
         update_background_task(
             task_id, current=total,
