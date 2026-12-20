@@ -1,5 +1,6 @@
 {#
-  占位封面正文：取书名开头最多 6 个字（2026-12-19 由「只取首字」改成 4~6 字）。
+  占位封面正文：取书名开头最多 9 个字（2026-12-20 由 6 字放宽到 9 字，
+  较长的书名能完整显示，如「重生之都市修仙传」不再被砍成「重生之都市修」）。
 
   规则（按顺序）：
     · 纯拉丁书名按单词取前两个，避免把单词切成「TheGre」这种
@@ -16,7 +17,7 @@
 
   用法：{% from '_cover_excerpt.html' import cover_excerpt %} → {{ cover_excerpt(title) }}
 #}
-{% macro cover_excerpt(title, limit=6, fallback='书') -%}
+{% macro cover_excerpt(title, limit=9, fallback='书') -%}
 {%- set text = (title or '')|trim -%}
 {%- set head = text.lstrip('《〈<「『(（[【 ') -%}
 {%- if not text -%}

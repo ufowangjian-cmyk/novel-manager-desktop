@@ -894,6 +894,26 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
     grid-template-columns: minmax(0, 3.2em);
     font-size: 1.15rem;
 }
+2026-12-20 正文上限提到 9 字，补 7~9 档。列宽按字数选：
+7 字排 4+3、8 字排 4+4（4.2em），9 字排 3+3+3（3.2em），都不留孤字。 */
+.random-cover-empty[data-chars="7"] {
+    display: grid;
+    place-content: center;
+    grid-template-columns: minmax(0, 4.2em);
+    font-size: 1.1rem;
+}
+.random-cover-empty[data-chars="8"] {
+    display: grid;
+    place-content: center;
+    grid-template-columns: minmax(0, 4.2em);
+    font-size: 1.05rem;
+}
+.random-cover-empty[data-chars="9"] {
+    display: grid;
+    place-content: center;
+    grid-template-columns: minmax(0, 3.2em);
+    font-size: 1rem;
+}
 
 .random-cover-initial {
     user-select: none;
