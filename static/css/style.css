@@ -885,9 +885,15 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
 .random-cover-empty[data-chars="3"] { font-size: 1.75rem; }
 .random-cover-empty[data-chars="4"] { font-size: 1.45rem; }
 .random-cover-empty[data-chars="5"] { font-size: 1.3rem; }
-/* 2026-12-19 补上 6 字档（与 Docker 版同步）：cover_excerpt 上限就是 6 字，
-   原先只到 5 档，6 字落到基础 1.26rem，比 5 字的 1.3rem 还大，档位是断的 */
-.random-cover-empty[data-chars="6"] { font-size: 1.15rem; }
+/* 2026-12-19 补上 6 字档（与 hero 同一套口径）：cover_excerpt 上限就是 6 字，
+   原先只到 5 档，6 字落到基础 1.26rem，档位是断的。
+   列宽钉在 3.2em，让它稳定排成 3+3 两行，不会在宽封面上挤成一行。 */
+.random-cover-empty[data-chars="6"] {
+    display: grid;
+    place-content: center;
+    grid-template-columns: minmax(0, 3.2em);
+    font-size: 1.15rem;
+}
 
 .random-cover-initial {
     user-select: none;

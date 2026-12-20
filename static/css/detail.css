@@ -1116,8 +1116,16 @@ body.dark-mode .similar-item:hover {
 .hero-cover-empty[data-chars="3"] { font-size: 1.62rem; }
 .hero-cover-empty[data-chars="4"] { font-size: 1.4rem; }
 .hero-cover-empty[data-chars="5"] { font-size: 1.25rem; }
-/* 2026-12-19 补上 6 字档（与 Docker 版同步，上限 6 字，原先只到 5 档） */
-.hero-cover-empty[data-chars="6"] { font-size: 1.1rem; }
+/* 2026-12-19 6 字档：光缩字号不够 —— 1.1rem 时 6 字约 107.7px，桌面 128px 宽
+   封面（内宽 108px）刚好塞进一行，比折两行还难看；若封面按 --cover-aspect 变宽
+   （横图最多 231px）更是必然一行。改成用 grid 把文字列宽钉在 3.2em（约 3 字），
+   不管封面多宽都排成 3+3 两行（与 Docker 版同一套口径）。 */
+.hero-cover-empty[data-chars="6"] {
+    display: grid;
+    place-content: center;
+    grid-template-columns: minmax(0, 3.2em);
+    font-size: 1.15rem;
+}
 
 /* 2026-12-19 占位封面换成手绘矢量版后，深色模式不再需要压暗补丁（原补丁见 git 历史）。 */
 
