@@ -1147,6 +1147,22 @@ body.dark-mode .similar-item:hover {
     font-size: 1rem;
 }
 
+/* 2026-12-20 上限提到 16 字（4 字一行、最多 4 行）。10~16 统一 4.2em 列宽：
+   10~12 排 4+4+2 / 4+4+3 / 4+4+4，14~16 排 4+4+4+2 起；
+   13 字是质数，4+4+4+1 难免一个孤字，居中显示影响不大。 */
+.hero-cover-empty[data-chars="10"],
+.hero-cover-empty[data-chars="11"],
+.hero-cover-empty[data-chars="12"],
+.hero-cover-empty[data-chars="13"],
+.hero-cover-empty[data-chars="14"],
+.hero-cover-empty[data-chars="15"],
+.hero-cover-empty[data-chars="16"] {
+    display: grid;
+    place-content: center;
+    grid-template-columns: minmax(0, 4.2em);
+    font-size: 1rem;
+}
+
 /* 2026-12-19 占位封面换成手绘矢量版后，深色模式不再需要压暗补丁（原补丁见 git 历史）。 */
 
 .hero-cover-initial {

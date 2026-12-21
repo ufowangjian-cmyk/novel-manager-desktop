@@ -915,6 +915,22 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
     font-size: 1rem;
 }
 
+/* 2026-12-20 上限提到 16 字（4 字一行、最多 4 行）。10~16 统一 4.2em 列宽：
+   10~12 排 4+4+2 / 4+4+3 / 4+4+4，14~16 排 4+4+4+2 起；
+   13 字是质数，4+4+4+1 难免一个孤字，居中显示影响不大。 */
+.random-cover-empty[data-chars="10"],
+.random-cover-empty[data-chars="11"],
+.random-cover-empty[data-chars="12"],
+.random-cover-empty[data-chars="13"],
+.random-cover-empty[data-chars="14"],
+.random-cover-empty[data-chars="15"],
+.random-cover-empty[data-chars="16"] {
+    display: grid;
+    place-content: center;
+    grid-template-columns: minmax(0, 4.2em);
+    font-size: 1rem;
+}
+
 .random-cover-initial {
     user-select: none;
     pointer-events: none;
