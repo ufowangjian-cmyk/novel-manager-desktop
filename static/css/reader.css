@@ -901,18 +901,16 @@ body.dark-mode .separator[data-type="ellipsis"] {
   min-width: 100px;
   min-height: 50px;
   /* 2026-12-08 加载占位改用居中加载动图（替换滚动渐变）
-     2026-12-21 动图重制为 96px 三倍图，48px 下不再被拉伸 */
-  background: url('/static/images/cover-loading.gif?v=20261221') center / 48px no-repeat,
+     2026-12-21 改平滑矢量风格 + 192px WebP 动图，修 48px 下的模糊 */
+  background: url('/static/images/cover-loading.webp?v=20261221') center / 48px no-repeat,
       var(--color-bg-secondary);
-  background-image: image-set(url('/static/images/cover-loading.webp?v=20261221') type('image/webp'), url('/static/images/cover-loading.gif?v=20261221') type('image/gif'));  /* 平滑矢量版优先，GIF 兜底 */
 }
 
 body.dark-mode .inline-image:not(.loaded),
 body.dark-mode .local-image:not(.loaded) {
   /* 深色主题专用版本：描边提亮、纸面透明 */
-  background: url('/static/images/cover-loading-dark.gif?v=20261221') center / 48px no-repeat,
+  background: url('/static/images/cover-loading-dark.webp?v=20261221') center / 48px no-repeat,
       var(--color-bg-tertiary);
-  background-image: image-set(url('/static/images/cover-loading-dark.webp?v=20261221') type('image/webp'), url('/static/images/cover-loading-dark.gif?v=20261221') type('image/gif'));  /* 平滑矢量版优先，GIF 兜底 */
 }
 
 /* 图片包装器 */
