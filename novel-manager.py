@@ -2058,6 +2058,9 @@ def is_chapter_line(t):
 _BARE_CH_TITLES = _BARE_CHAPTER_WORDS   # 派生自顶部唯一定义处，别在这里另起一份
 # 句读符号：真正的标题不会带这些（「正文 第一章」「番外篇：xxx」都不带句子标点）
 _SENTENCE_PUNCT_RE = re.compile(r'[，。！？；、,\.!\?;]')
+# 句子收尾标记：「。」「；」出现即说明这是整句话，不是标题。
+# 逗号/感叹号/问号不进这个集合——「引子：爱恨，一线之间」是合格标题。
+_TITLE_BREAK_RE = re.compile(r'[。；;]')
 
 
 def is_chapter_line_strict(t):
@@ -2080,9 +2083,8 @@ def is_chapter_line_strict(t):
         return True
     if re.match(r'^\s*[上下前后中终序][篇章]', t):
         return True
-    # 裸词分支：带句读 → 是正文句子，不是标题
-    if _SENTENCE_PUNCT_RE.search(t):
-        return False
+    # 裸词分支：不再整行一刀切拦标点——「引子：爱恨，一线之间」这种标题带逗号
+    # 太常见，一刀切会把标题判成正文，简介段就从这里一路吃到下一章去。
     stripped = t.strip(' \t：:·、-—')
     for word in _BARE_CH_TITLES:
         if stripped == word:
@@ -2097,7 +2099,14 @@ def is_chapter_line_strict(t):
             if not rest:
                 return True
             if had_colon:
-                return len(rest) <= 30 and not _SENTENCE_PUNCT_RE.search(rest)
+                if len(rest) > 30 or _TITLE_BREAK_RE.search(rest):
+                    return False
+                # 结尾挂着逗号/顿号，多半是正文断行而不是标题
+                if re.search(r'[，、,]$', rest):
+                    return False
+                return True
+            if _SENTENCE_PUNCT_RE.search(rest):
+                return False
             return len(rest) <= 8
     return False
 
@@ -2981,6 +2990,11 @@ _INTRO_MARKERS = (
 )
 
 
+# 简介段的字数上限：超过就整段判成正文（见 extract_intro_clean）。
+# 体检项 check_intro_extraction 也引用它，两边口径才不会各写一个 3000。
+_INTRO_MAX_CHARS = 3000
+
+
 def _match_intro_marker(t):
     """返回 (是否是简介标记, 冒号后的内容)
 
@@ -3054,7 +3068,7 @@ def extract_intro_clean(lines):
             continue
 
         total_chars += len(t)
-        if total_chars > 3000:
+        if total_chars > _INTRO_MAX_CHARS:
             # 这一段太长，说明其实是正文而非简介
             return '无简介'
 
@@ -3127,7 +3141,12 @@ def is_valid_intro(intro):
     # 显式简介标记：作者亲口说的「这是简介」，信任
     if re.search(r'(^|\n)\s*(?:简介|内容简介|作品简介|文案|介绍|说明)\s*[：:]', text):
         return True
-    return len(text) > 10 and bool(re.search(r'[，。！？；：、]|【[^】]+】', text))
+    # 2026-12-21 单句简介常只用省略号断句（「……妈妈是坏女人……对不起你……」），
+    # 省略号也算标点，不能因为没有 ，。！？；：、 就降级成正文预览
+    if len(text) > 10 and bool(re.search(r'[，。！？；：、…⋯]|【[^】]+】', text)):
+        return True
+    # 整段无任何标点的图文/推广式简介：够长仍当简介（书名/作者等元数据上面已拦过）
+    return len(text) >= 20
 
 
 def _intro_section_start(lines):
@@ -8889,6 +8908,141 @@ def check_chapter_layout(file_path, rest_limit=None, checks=None, rest_limits=No
     return result
 
 
+# ==================== 简介提取自检（体检项 'intro'） ====================
+# 与详情页共用同一套 extract_intro_clean / is_valid_intro，口径不可能漂移。
+# 只报「详情页会显示错内容」的情况，不报「这本书本来就没有简介」——
+# 后者占全库近一半，全列出来只会淹没真正的问题。
+_INTRO_RULE_VERSION = 4
+# 只切前 5000 行：简介段再长也会撞上 3000 字上限被判「无简介」，
+# 没必要为一次自检把 50MB 的书裂成上百万个字符串。
+_INTRO_CHECK_MAX_LINES = 5000
+# 简介里出现这些词说明提取起点跑偏、把文件头元数据吃进来了
+_INTRO_META_HITS = ('书名：', '作者：', '标签：', '链接：')
+# 简介超过这个字数就值得看一眼（正常简介很少上千字，多半是吃进了正文开头）。
+# 2026-12-21 使用者定：1000 字报出太多短简介的正常书，抬到 1500。
+_INTRO_TOO_LONG = 1500
+
+
+def _intro_invalid_reason(text):
+    """简介没通过 is_valid_intro 的原因，用一句人话说明，供体检卡片展示。"""
+    if len(text) <= 10:
+        return '文字太短（≤10 字）'
+    if not re.search(r'[，。！？；：、…⋯]|【[^】]+】', text):
+        return '整段没有句读符'
+    return '长度或格式不像简介'
+
+
+def _intro_segment_chars(lines, start):
+    """统计简介段的字数，口径照抄 extract_intro_clean 的收集规则。
+
+    extract_intro_clean 一旦超过上限就 return '无简介'，没法回头知道那段到底多长；
+    这里重走一遍同样的规则，只为把「超上限」和「压根没内容」区分开。
+    """
+    total = 0
+    for raw in lines[start:]:
+        t = _clean_line(raw)
+        if is_chapter_line_strict(t):
+            break
+        if not t or is_image_line(t) or is_separator_line(t) or is_meta_line(t):
+            continue
+        total += len(t)
+    return total
+
+
+def check_intro_extraction(content):
+    """体检用的简介提取自检。
+
+    判定与详情页完全同源：extract_intro_clean 负责定位「元数据结束 → 首章标题」
+    之间那一段，is_valid_intro 是详情页最后那道闸（不通过就降级成正文预览）。
+
+    报这四种，其余情况一律沉默：
+      1. 文件头写了「简介：」却没提取到——定位失败（或简介段超 3000 字上限被整段判成正文）
+      2. 简介里混进 书名/作者/链接/标签——起点跑偏
+      3. 提取到了但过不了校验——详情页显示的是正文预览
+      4. 简介 ≥1000 字——疑似把正文开头吃进来（info，不扣分）
+    """
+    info = {
+        'checked': True,
+        'has_marker': False,
+        'marker_line': None,
+        'start_line': 0,
+        'is_none': True,
+        'length': 0,
+        'text_length': 0,
+        'valid': False,
+        'meta_hits': [],
+        'snippet': '',
+        'problems': [],
+    }
+    if not content:
+        return info
+
+    lines = re.split(r'\r\n|\r|\n', content, maxsplit=_INTRO_CHECK_MAX_LINES)
+
+    # 「简介」标记只认文件头里的那几条：首章开始之后出现的「写在前面：」是正文里
+    # 的小标题，不是简介声明，拿它报「有标记却没提取到」纯属误报。
+    header_end = len(lines)
+    for i, raw in enumerate(lines[:500]):
+        if is_chapter_line_strict(_clean_line(raw)):
+            header_end = i
+            break
+
+    for i, raw in enumerate(lines[:min(50, header_end)]):
+        if _match_intro_marker(_clean_line(raw))[0]:
+            info['has_marker'] = True
+            info['marker_line'] = i + 1
+            break
+
+    info['start_line'] = _intro_section_start(lines) + 1
+    intro = extract_intro_clean(lines)
+    if intro == '无简介':
+        if info['has_marker']:
+            raw_chars = _intro_segment_chars(lines, info['start_line'] - 1)
+            if raw_chars > _INTRO_MAX_CHARS:
+                # extract_intro_clean 超上限整段判成正文，连「简介：」冒号后那句
+                # 也一起丢了；这种情况不是定位失败，报「太长」才对得上实际。
+                msg = ('简介段约 %d 字，超过 %d 字上限，被整段判成正文'
+                       '（详情页显示的是正文预览）'
+                       % (raw_chars, _INTRO_MAX_CHARS))
+            else:
+                msg = ('第 %d 行有「简介」标记，但没提取到内容（详情页会显示正文预览）'
+                       % info['marker_line'])
+            info['problems'].append({'level': 'warning', 'message': msg})
+        return info
+
+    text = intro_text_part(intro)
+    info.update({
+        'is_none': False,
+        'length': len(intro),
+        'text_length': len(text),
+        'meta_hits': [kw for kw in _INTRO_META_HITS if kw in intro],
+        'valid': is_valid_intro(intro),
+    })
+    first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), '')
+    info['snippet'] = first_line[:80]
+
+    if info['meta_hits']:
+        info['problems'].append({
+            'level': 'warning',
+            'message': '简介里混进了元数据（%s），提取起点跑偏了'
+                       % '、'.join(info['meta_hits']),
+        })
+    elif not info['valid']:
+        info['problems'].append({
+            'level': 'warning',
+            'message': '简介没通过有效性校验（%s），详情页会降级成正文预览'
+                       % _intro_invalid_reason(text),
+        })
+
+    if len(text) >= _INTRO_TOO_LONG:
+        info['problems'].append({
+            'level': 'info',
+            'message': '简介 %d 字，偏长，可能把正文开头一起吃进来了' % len(text),
+        })
+
+    return info
+
+
 def check_txt_health(file_path, checks=None):
     """检测 TXT 文件的编码、换行符和真正的乱码问题。
 
@@ -8917,6 +9071,7 @@ def check_txt_health(file_path, checks=None):
         'brackets': {},
         'structure': {},
         'separators': {},
+        'intro': {},
         'trailing_whitespace': {'count': 0, 'total_lines': 0},
         'file_size': 0,
         'is_readable': True,
@@ -9211,6 +9366,15 @@ def check_txt_health(file_path, checks=None):
                     '分隔符残留 %d 行：整行只有符号，阅读页渲染不出分隔线，会原样显示%s'
                     % (sep['count'], '（首个在第 %d 行）' % first if first else '')
                 ))
+
+        # 简介提取自检：详情页那段简介是不是取对了。与 extract_intro_clean /
+        # is_valid_intro 完全同源，只报告不自动修 —— 到底是改文件头还是改规则，
+        # 得人工看一眼才知道。
+        if _want_check(checks, 'intro'):
+            intro_info = check_intro_extraction(content)
+            result['intro'] = intro_info
+            for prob in intro_info['problems']:
+                result['issues'].append(_issue('intro', prob['level'], prob['message']))
 
         # 评分：只对影响阅读的问题扣分，装饰性问题不参与计分
         score = 100
@@ -9520,6 +9684,11 @@ def _checks_signature(checks):
     # 单独给这一项带规则版本号，只让它自己的缓存失效，不牵动其它检测项重扫。
     if not checks or 'separators' in items:
         items.append('separators@r%d' % _SEPARATOR_RULE_VERSION)
+    # 简介自检同理：阈值/判定口径一改，旧结果就不可信；只失效它自己。
+    # （全量勾选时 checks 为 None，签名里必须显式带上，否则旧缓存按 ALL 命中、
+    #   新加的检测项永远不出结果。）
+    if not checks or 'intro' in items:
+        items.append('intro@r%d' % _INTRO_RULE_VERSION)
     return 'v3-%d-%s' % (wl_mtime, '-'.join(items) if items else 'ALL')
 
 
@@ -9623,6 +9792,7 @@ def run_txt_health_scan_all_task(task_id, checks=None):
                     'corner_quotes': result['corner_quotes'],
                     'traditional': result.get('traditional', {}),
                     'separators': result.get('separators', {}),
+                    'intro': result.get('intro', {}),
                     'is_readable': result['is_readable'],
                     'error': result['error']
                 })

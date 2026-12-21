@@ -833,7 +833,7 @@
         <!-- 头部 - 统一风格 -->
         <div class="health-header">
             <h1>📝 TXT 文件体检</h1>
-            <div class="health-header-desc">检测编码 / BOM / 换行符 / 全角字符 / 方角引号 / 乱码与可疑字符，部分问题可一键修复</div>
+            <div class="health-header-desc">检测编码 / BOM / 换行符 / 全角字符 / 方角引号 / 乱码与可疑字符 / 简介提取，部分问题可一键修复</div>
             <div class="health-header-actions">
                 <a href="/" class="btn-back">🏠 返回主页</a>
                 <div class="health-stats">
@@ -858,6 +858,10 @@
                 <label class="check-item"><input type="checkbox" class="health-check-item" value="fullwidth" checked> 全角字母/数字</label>
                 <label class="check-item"><input type="checkbox" class="health-check-item" value="fake_space" checked> 假空格<span class="check-items-hint">（Tab）</span></label>
                 <label class="check-item"><input type="checkbox" class="health-check-item" value="traditional" checked> 繁体字残留<span class="check-items-hint">（白名单）</span></label>
+            </div>
+            <div class="check-group">
+                <span class="check-group-name">内容</span>
+                <label class="check-item"><input type="checkbox" class="health-check-item" value="intro" checked> 简介提取<span class="check-items-hint">（详情页那段取对没有）</span></label>
             </div>
             <div class="check-group">
                 <span class="check-group-name">符号与乱码</span>
@@ -894,6 +898,7 @@
             <button class="filter-btn" data-filter="error">❌ 错误</button>
             <button class="filter-btn" data-filter="warning">⚠️ 警告</button>
             <button class="filter-btn" data-filter="encoding">🔤 编码问题</button>
+            <button class="filter-btn" data-filter="intro">📖 简介问题</button>
             <button class="filter-btn" data-filter="needfix">🔧 需修复</button>
             <button class="filter-btn" data-filter="readable">✅ 正常</button>
         </div>
@@ -916,7 +921,7 @@
                 <h3>暂无检测结果</h3>
                 <p>点击「开始扫描」开始检测 TXT 文件健康状态</p>
                 <p style="font-size:0.85em;color:#a0aec0;margin-top:8px;">
-                    将检测：编码格式、BOM头、混合换行符、全角字母数字、方角引号（「」『』）、引号与括号是否成对、乱码字符、零宽与异常控制字符
+                    将检测：编码格式、BOM头、混合换行符、全角字母数字、方角引号（「」『』）、引号与括号是否成对、乱码字符、零宽与异常控制字符、简介提取（详情页那段取对没有）
                 </p>
                 <p style="font-size:0.85em;color:#a0aec0;">
                     章节排版问题请用「章节检测」页
@@ -1099,6 +1104,7 @@
             if (Array.isArray(saved)) {
                 // 新增检测项默认补进老存档，否则老用户看不到新功能在跑
                 if (saved.indexOf('corner_quotes') < 0) saved.push('corner_quotes');
+                if (saved.indexOf('intro') < 0) saved.push('intro');
                 healthItemBoxes().forEach(box => { box.checked = saved.indexOf(box.value) >= 0; });
             }
             healthItemBoxes().forEach(box => box.addEventListener('change', function () {
@@ -1215,6 +1221,10 @@
                     }
                     if (currentFilter === 'encoding') {
                         return item.issues.some(i => i.type === 'encoding' || i.type === 'encoding_non_utf8' || i.type === 'bom');
+                    }
+                    if (currentFilter === 'intro') {
+                        // 简介问题全是「只报告不自动修」的提示，按 issue 类型筛
+                        return (item.issues || []).some(i => i.type === 'intro' || i.category === 'intro');
                     }
                     if (currentFilter === 'needfix') {
                         // 只列出「真的能修」的文件
@@ -1336,6 +1346,42 @@
                     issuesHtml += '</ul>';
                 }
                 
+                // 简介提取：详情页显示的那段简介取对没有。判定与后端
+                // extract_intro_clean / is_valid_intro 同源，具体问题已作为 issue
+                // 列在上面，这里只补「取到了什么」+ 详情页对照入口。
+                const introInfo = item.intro || {};
+                if (introInfo.checked) {
+                    const introOk = !(introInfo.problems || []).some(p => p.level === 'warning');
+                    const encodedIntroPath = encodeURIComponent(item.file_path).replace(/'/g, '%27');
+                    let introLine;
+                    if (introInfo.is_none) {
+                        introLine = introInfo.has_marker
+                            ? '未提取到简介（第 ' + introInfo.marker_line + ' 行有「简介」标记）'
+                            : '未提取到简介（文件头没有简介段，详情页显示正文预览）';
+                    } else {
+                        introLine = '已提取 ' + introInfo.length + ' 字'
+                            + (introOk ? '' : '，未通过校验')
+                            + ((introInfo.meta_hits && introInfo.meta_hits.length)
+                                ? '，含 ' + introInfo.meta_hits.join('') : '');
+                    }
+                    issuesHtml += '<div class="issue-section-title"><strong>简介提取：</strong></div>';
+                    issuesHtml += '<ul class="issue-list">';
+                    issuesHtml += `<li class="issue-item ${introOk ? 'info' : 'warning'}">
+                        <span>${introOk ? '📖' : '⚠️'}</span>
+                        <span class="issue-text">${escapeHtml(introLine)}</span>
+                    </li>`;
+                    if (!introInfo.is_none && introInfo.snippet) {
+                        issuesHtml += `<li class="issue-item info" style="flex-direction:column;align-items:flex-start;gap:4px;">
+                            <span style="font-size:0.85em;opacity:0.85;">${escapeHtml(introInfo.snippet)}</span>
+                        </li>`;
+                    }
+                    issuesHtml += `<li class="issue-item info">
+                        <span>🔗</span>
+                        <a href="/novel_detail/${encodedIntroPath}" target="_blank" style="color:inherit;text-decoration:underline;">打开详情页对照</a>
+                    </li>`;
+                    issuesHtml += '</ul>';
+                }
+
                 if (!issuesHtml && item.is_readable) {
                     issuesHtml = '<p style="color:#48bb78;">✅ 文件健康，未发现问题</p>';
                 }
