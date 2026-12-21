@@ -8923,6 +8923,19 @@ _INTRO_META_HITS = ('书名：', '作者：', '标签：', '链接：')
 _INTRO_TOO_LONG = 1500
 
 
+def _clamp_intro_too_long(val):
+    """简介「偏长」阈值的清洗：前端可调，乱传就退回默认值。
+
+    下限 200 是因为正常简介几十到几百字，再低就全是噪音；
+    上限 20000 只是防手滑填个天文数字把这项彻底关掉（真想关，把检测项取消勾选）。
+    """
+    try:
+        num = int(val)
+    except (TypeError, ValueError):
+        return _INTRO_TOO_LONG
+    return max(200, min(20000, num))
+
+
 def _intro_invalid_reason(text):
     """简介没通过 is_valid_intro 的原因，用一句人话说明，供体检卡片展示。"""
     if len(text) <= 10:
@@ -8949,7 +8962,7 @@ def _intro_segment_chars(lines, start):
     return total
 
 
-def check_intro_extraction(content):
+def check_intro_extraction(content, too_long=None):
     """体检用的简介提取自检。
 
     判定与详情页完全同源：extract_intro_clean 负责定位「元数据结束 → 首章标题」
@@ -8959,8 +8972,9 @@ def check_intro_extraction(content):
       1. 文件头写了「简介：」却没提取到——定位失败（或简介段超 3000 字上限被整段判成正文）
       2. 简介里混进 书名/作者/链接/标签——起点跑偏
       3. 提取到了但过不了校验——详情页显示的是正文预览
-      4. 简介 ≥1000 字——疑似把正文开头吃进来（info，不扣分）
+      4. 简介 ≥ too_long 字（默认 1500，体检页可调）——疑似把正文开头吃进来（info，不扣分）
     """
+    limit = _clamp_intro_too_long(too_long) if too_long is not None else _INTRO_TOO_LONG
     info = {
         'checked': True,
         'has_marker': False,
@@ -9034,16 +9048,17 @@ def check_intro_extraction(content):
                        % _intro_invalid_reason(text),
         })
 
-    if len(text) >= _INTRO_TOO_LONG:
+    if len(text) >= limit:
         info['problems'].append({
             'level': 'info',
-            'message': '简介 %d 字，偏长，可能把正文开头一起吃进来了' % len(text),
+            'message': '简介 %d 字，超过 %d 字提醒线，可能把正文开头一起吃进来了'
+                       % (len(text), limit),
         })
 
     return info
 
 
-def check_txt_health(file_path, checks=None):
+def check_txt_health(file_path, checks=None, intro_too_long=None):
     """检测 TXT 文件的编码、换行符和真正的乱码问题。
 
     只报告会影响阅读的问题：编码错误、乱码、异常控制字符、混合换行符。
@@ -9371,7 +9386,7 @@ def check_txt_health(file_path, checks=None):
         # is_valid_intro 完全同源，只报告不自动修 —— 到底是改文件头还是改规则，
         # 得人工看一眼才知道。
         if _want_check(checks, 'intro'):
-            intro_info = check_intro_extraction(content)
+            intro_info = check_intro_extraction(content, too_long=intro_too_long)
             result['intro'] = intro_info
             for prob in intro_info['problems']:
                 result['issues'].append(_issue('intro', prob['level'], prob['message']))
@@ -9628,10 +9643,11 @@ def api_txt_health_check():
         return jsonify({'success': False, 'message': '文件路径不合法或不是 TXT 文件'})
 
     checks = data.get('checks') or None
-    result = check_txt_health(file_path, checks=checks)
+    intro_too_long = _clamp_intro_too_long(data.get('intro_too_long'))
+    result = check_txt_health(file_path, checks=checks, intro_too_long=intro_too_long)
     # 「重新检测」始终实检，不读缓存；检完把结果写回缓存
     cache = _check_cache_load()
-    _cache_put(cache, 'health', _checks_signature(checks), file_path, result)
+    _cache_put(cache, 'health', _checks_signature(checks, intro_too_long), file_path, result)
     _check_cache_save(cache)
     return jsonify({'success': True, 'result': result})
 
@@ -9643,8 +9659,9 @@ def _txt_health_worker(args):
     有 __main__ 保护，不会重复起 Flask 服务。
     返回 (file_path, result)，result 为 check_txt_health 的完整输出。
     """
-    file_path, checks = args
-    return file_path, check_txt_health(file_path, checks=checks)
+    file_path, checks, intro_too_long = args
+    return file_path, check_txt_health(file_path, checks=checks,
+                                       intro_too_long=intro_too_long)
 
 
 # 全量体检并行度：12 核机器设 6，留核给系统/编辑器/浏览器；
@@ -9667,7 +9684,7 @@ def _check_cache_save(cache):
     save_json_file(CHECK_CACHE_FILE, cache, indent=1)
 
 
-def _checks_signature(checks):
+def _checks_signature(checks, intro_too_long=None):
     """检测项组合作为缓存键的一部分：勾选不同不混用缓存。
 
     版本号用于检测逻辑升级后整体失效旧缓存（如新增检测项）。
@@ -9686,9 +9703,10 @@ def _checks_signature(checks):
         items.append('separators@r%d' % _SEPARATOR_RULE_VERSION)
     # 简介自检同理：阈值/判定口径一改，旧结果就不可信；只失效它自己。
     # （全量勾选时 checks 为 None，签名里必须显式带上，否则旧缓存按 ALL 命中、
-    #   新加的检测项永远不出结果。）
+    #   新加的检测项永远不出结果。）「偏长」阈值可调，所以一起进签名。
     if not checks or 'intro' in items:
-        items.append('intro@r%d' % _INTRO_RULE_VERSION)
+        items.append('intro@r%d:%d'
+                     % (_INTRO_RULE_VERSION, _clamp_intro_too_long(intro_too_long)))
     return 'v3-%d-%s' % (wl_mtime, '-'.join(items) if items else 'ALL')
 
 
@@ -9735,7 +9753,7 @@ def _cache_prune(cache, valid_paths):
         del cache[key]
 
 
-def run_txt_health_scan_all_task(task_id, checks=None):
+def run_txt_health_scan_all_task(task_id, checks=None, intro_too_long=None):
     """后台执行全量 TXT 健康检查（checks 为空则全项检测）。
 
     2026-12-10 改为多进程（ProcessPoolExecutor，6 workers）：
@@ -9811,7 +9829,7 @@ def run_txt_health_scan_all_task(task_id, checks=None):
 
         # 缓存：没改过的书直接用上次结果，只真正检测有变动的
         cache = _check_cache_load()
-        health_sig = _checks_signature(checks)
+        health_sig = _checks_signature(checks, intro_too_long)
         todo_jobs = []
         cached_count = 0
         for fp, checks_i in [(fp, checks) for fp in novel_map]:
@@ -9821,7 +9839,7 @@ def run_txt_health_scan_all_task(task_id, checks=None):
                 count_result(fp, hit, novel_map[fp])
                 push_progress(fp)
             else:
-                todo_jobs.append((fp, checks_i))
+                todo_jobs.append((fp, checks_i, intro_too_long))
         if cached_count:
             update_background_task(
                 task_id, current=checked,
@@ -9918,11 +9936,12 @@ def api_txt_health_scan_all():
 
     data = request.get_json(silent=True) or {}
     checks = data.get('checks') or None
+    intro_too_long = _clamp_intro_too_long(data.get('intro_too_long'))
 
     task_id = create_background_task('txt_health_scan_all', message='准备扫描 TXT 文件...')
     threading.Thread(
         target=run_txt_health_scan_all_task,
-        args=(task_id, checks),
+        args=(task_id, checks, intro_too_long),
         daemon=True
     ).start()
     return jsonify({'success': True, 'task_id': task_id})
