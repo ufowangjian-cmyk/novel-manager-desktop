@@ -836,9 +836,10 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
     width: auto;
     border-radius: 8px;
     overflow: hidden;
-    /* 加载中：居中加载动图（真封面加载完会盖住它） */
-    background: url('/static/images/cover-loading.gif') center / 42% no-repeat,
+    /* 加载中：居中加载动图（真封面加载完会盖住它）——96px 三倍图 */
+    background: url('/static/images/cover-loading.gif?v=20261221') center / 42% no-repeat,
                 var(--tool-green-card);
+    background-image: image-set(url('/static/images/cover-loading.webp?v=20261221') type('image/webp'), url('/static/images/cover-loading.gif?v=20261221') type('image/gif'));  /* 平滑矢量版优先，GIF 兜底 */
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     /* 占位态把书名首字居中 */
     display: flex;
