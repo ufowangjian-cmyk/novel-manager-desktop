@@ -2411,6 +2411,15 @@ body.dark-mode .pretty-link:hover {
   border-bottom: 1px solid var(--color-border-primary);
 }
 
+/* 条数上限放宽到 20 之后，列表自身限高滚动，
+   末页不会被一长串推荐顶出很远（2026-12-22） */
+.similar-list {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
 .similar-item {
   display: flex;
   align-items: center;

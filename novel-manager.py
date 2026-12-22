@@ -1411,9 +1411,9 @@ def build_author_identity_map(novels=None):
 #    否则「重生之…」「网游之…」这种通用前缀会被错聚成一个系列。
 #    实测 5355 本可聚出 300 个真系列簇（其中 20 个靠「之」聚起来）。
 
-SIMILAR_LIMIT = 8              # 最多几条
+SIMILAR_LIMIT = 20             # 最多几条（.similar-list 有高度上限+滚动，不再靠条数压高度）
 SIMILAR_THRESHOLD = 22.0       # 低于此分不展示
-SIMILAR_SERIES_CAP = 3         # 同一系列最多占几条
+SIMILAR_SERIES_CAP = 8         # 同一系列最多占几条
 SIMILAR_TAGS_FOR_MATCH = 6     # 只吃前 6 个高权重标签（每本中位数 46 个，全量算人人相似）
 SIMILAR_GRAM_HOT_RATIO = 0.05  # 覆盖超过 5% 的二元组算热词，不进候选
 SIMILAR_MIN_GRAM_HITS = 3      # 书名二元组至少命中几个才算候选
