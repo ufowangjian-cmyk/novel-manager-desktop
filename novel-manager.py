@@ -1407,7 +1407,9 @@ def build_author_identity_map(novels=None):
 #
 # ⚠️ 冒号/下划线截出来的「系列根名」默认不可信：「XX：YY」这种修辞副标题会截出
 #    两个字的假系列。只有该根名在全库出现 >= 2 次才认，否则回退完整书名。
-#    实测 5102 本可聚出 266 个真系列簇。
+#    「之」也当分隔符（A之B、A之C 是中文系列最常见写法），但要求前面 >= 3 字，
+#    否则「重生之…」「网游之…」这种通用前缀会被错聚成一个系列。
+#    实测 5355 本可聚出 300 个真系列簇（其中 20 个靠「之」聚起来）。
 
 SIMILAR_LIMIT = 8              # 最多几条
 SIMILAR_THRESHOLD = 22.0       # 低于此分不展示
@@ -1554,10 +1556,20 @@ def parse_title_meta(title):
         meta['relation'] = relation
 
     # 3) 分隔符左侧 = 系列名候选
+    # 「A之B、A之C」是中文系列最常见的写法（一品乱谭之影的一天 / 一品乱谭之故乡的雪），
+    # 之 也要当分隔符，否则每条都是一个独立书名、永远聚不成系列。
+    # 门槛比冒号/下划线（>=2）高一位：只取 2 字会把「重生之…」「网游之…」这类
+    # 通用前缀错聚成系列；前置 3 字以上再配合全库频次 >=2 的双重兜底才认。
     head = text
+    cut = None
     sep = _SIM_SEP_RE.search(text)
     if sep and sep.start() >= 2:
-        head = text[:sep.start()].strip()
+        cut = sep.start()
+    zhi = text.find('之')
+    if zhi >= 3 and (cut is None or zhi < cut):
+        cut = zhi
+    if cut is not None:
+        head = text[:cut].strip()
 
     # 4) 卷次：「第X部」或书名尾部裸数字
     volume = _SIM_VOLUME_RE.search(head)
