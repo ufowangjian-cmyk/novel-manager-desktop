@@ -1574,7 +1574,9 @@ body.dark-mode .detail-grid > .detail-card:first-child {
     .similar-list {
         max-height: 300px;
         overflow-y: auto;
-        overscroll-behavior: contain;
+        /* 不能写 contain：会掐断滚动链，列表滚到底后继续滚轮整页不动。
+           留 auto 与 .intro-content 一致（2026-11-26 剑哥反馈） */
+        overscroll-behavior: auto;
         scrollbar-width: thin;
         scrollbar-color: rgba(114, 139, 71, 0.45) transparent;
         padding-right: 2px;
@@ -1587,7 +1589,7 @@ body.dark-mode .detail-grid > .detail-card:first-child {
         max-height: 244px;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
-        overscroll-behavior: contain;
+        overscroll-behavior: auto;
         scrollbar-width: thin;
         scrollbar-color: rgba(114, 139, 71, 0.45) transparent;
     }
