@@ -15,6 +15,7 @@
 
 import hashlib
 import logging
+import os
 import re
 
 logger = logging.getLogger('novel_core')
@@ -670,6 +671,30 @@ def read_and_decode_novel(file_path):
         except Exception:
             detected = 'utf-8'
     return raw_data, raw_data.decode(detected, errors='ignore'), detected
+
+
+# ==================== 文件指纹（缓存失效判定）====================
+def get_file_hash(file_path):
+    """文件快速指纹：字节数 + 纳秒级 mtime。
+
+    只用来判断「文件变没变」，不做内容哈希 —— 一次扫描几千本，
+    这个函数每本都要调一次，开销必须接近 0。
+
+    为什么必须是纳秒：同一秒内改两次文件（保存后立刻再存一次）用秒级
+    mtime 判断不出来，缓存会一直留旧内容。反过来，格式一变整库缓存全部
+    失配（每本都会重新解析一遍），所以两版必须用同一写法，不能一边秒、
+    一边纳秒。
+
+    失败返回 None，由调用方决定是记日志还是当作「已变化」。
+    """
+    try:
+        st = os.stat(file_path)
+    except OSError:
+        return None
+    mtime_ns = getattr(st, 'st_mtime_ns', None)
+    if mtime_ns is None:
+        mtime_ns = int(st.st_mtime * 1_000_000_000)
+    return f"{st.st_size}_{mtime_ns}"
 
 
 # ==================== 标签：规则派生 + 打分 ====================

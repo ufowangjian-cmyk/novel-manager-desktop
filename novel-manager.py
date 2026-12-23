@@ -609,13 +609,11 @@ def check_interrupted_scan():
 
 
 def get_file_hash(file_path):
-    """获取文件的快速哈希"""
-    try:
-        stat = os.stat(file_path)
-        return f"{stat.st_size}_{getattr(stat, 'st_mtime_ns', int(stat.st_mtime * 1_000_000_000))}"
-    except Exception as e:
-        print(f"⚠️ 获取文件哈希失败：{e}")
-        return None
+    """文件快速指纹（大小 + 纳秒 mtime，实现在 novel_core.get_file_hash）"""
+    value = nc.get_file_hash(file_path)
+    if value is None:
+        logger.warning(f"获取文件哈希失败：{file_path}")
+    return value
 
 
 LINE_INDEX_STEP = 1000
