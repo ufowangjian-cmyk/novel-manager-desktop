@@ -825,86 +825,46 @@
     }
 
     // ==================== 图片、表情、链接转换、高亮（完整版）====================
-    // 转换所有内容（完整版）
-    
+    // ==================== 图片、表情、链接转换、高亮（in-place 增量版）====================
+    // 与 Docker 版 reader-core.js 同一份实现（2026-12-23 对齐）：
+    //   1. 只转换没有 data-converted 标记的 .content-line，转换完打标记 → 天然增量；
+    //      旧行永不重碰 → 视频/音频行、播放状态不会被洗掉；
+    //   2. 不重建容器 → 章节分隔装饰、提示行、empty-line 全部天然保留；
+    //   3. 转换链只此一份：首屏内联、无缝续读都调这个函数，不再各自复制一条链。
+    // 标记时机：本函数标记「转换过的行」；styleChapterTitles 之后的标题/分隔行同样带着
+    // 本函数打的标记（转换先于美化），不会被二次转换。
+    // 旧的全量重建版 processTextNodesOnly 已于同日删除：它只覆盖部分括号、且会二次包裹 span，
+    // 全仓没有任何调用点，留着只会被误用。
+    function convertAllTextEmoji() {
+        const readingContent = document.getElementById('readingContent');
+        if (!readingContent) return;
 
-    // ==================== 安全高亮函数（保护链接和图片）====================
+        const lines = readingContent.querySelectorAll('.content-line:not([data-converted])');
+        if (lines.length === 0) return;
 
-    function processTextNodesOnly(element) {
-        const walker = document.createTreeWalker(
-            element,
-            NodeFilter.SHOW_TEXT,
-            {
-                acceptNode: function (node) {
-                    if (!node.textContent.trim() ||
-                        node.parentElement.tagName === 'SCRIPT' ||
-                        node.parentElement.tagName === 'STYLE') {
-                        return NodeFilter.FILTER_REJECT;
-                    }
-                    return NodeFilter.FILTER_ACCEPT;
-                }
-            }
-        );
-
-        const textNodes = [];
-        while (walker.nextNode()) {
-            textNodes.push(walker.currentNode);
-        }
-
-        textNodes.forEach(node => {
-            let text = node.textContent;
-            let changed = false;
-
-            if (text.includes('“') || text.includes('”')) {
-                text = text.replace(/“([^”]+)”/g, `<span class="highlight-quote-double">“$1”</span>`);
-                changed = true;
+        lines.forEach(line => {
+            // 分隔符行（已被 styleChapterTitles 处理过）：无可转换文本，只补标记
+            if (line.hasAttribute('data-type')) {
+                line.dataset.converted = '1';
+                return;
             }
 
-            if (text.includes('「') || text.includes('」')) {
-                text = text.replace(/「([^」]+)」/g, `<span class="highlight-quote-double">「$1」</span>`);
-                changed = true;
-            }
+            let text = line.innerHTML;
+            const originalText = text;
 
-            if (text.includes('《') || text.includes('》')) {
-                text = text.replace(/《([^》]+)》/g, `<span class="highlight-book">《$1》</span>`);
-                changed = true;
-            }
+            // 转换链：本地媒体 → 链接 → 表情 → 高亮 → 完结标记（与首屏内联完全同序）
+            if (typeof convertLocalImages === 'function') text = convertLocalImages(text);
+            if (typeof convertLocalVideos === 'function') text = convertLocalVideos(text);
+            if (typeof convertLocalAudios === 'function') text = convertLocalAudios(text);
+            if (typeof convertImageLinks === 'function') text = convertImageLinks(text);
+            if (typeof convertTextEmoji === 'function') text = convertTextEmoji(text);
+            if (typeof highlightQuotesAndBrackets === 'function') text = highlightQuotesAndBrackets(text);
+            if (typeof convertEndingMark === 'function') text = convertEndingMark(text);
 
-            if (text.includes('（') || text.includes('）')) {
-                text = text.replace(/（([^（）]*)）/g, (match, p1) => {
-                    if (p1.includes('http') || p1.includes('<a ') || p1.includes('<img')) return match;
-                    return `<span class="highlight-bracket">（${p1}）</span>`;
-                });
-                changed = true;
-            }
-
-            if (text.includes('(') || text.includes(')')) {
-                text = text.replace(/\(([^()]*)\)/g, (match, p1) => {
-                    if (p1.includes('http') || p1.includes('<a ') || p1.includes('<img')) return match;
-                    return `<span class="highlight-bracket">(${p1})</span>`;
-                });
-                changed = true;
-            }
-
-            if (text.includes('[') || text.includes(']')) {
-                text = text.replace(/\[([^\[\]]*)\]/g, (match, p1) => {
-                    if (p1.match(/^(img|图|image)[：:]/i)) return match;
-                    if (p1.includes('http') || p1.includes('<a ') || p1.includes('<img')) return match;
-                    return `<span class="highlight-bracket">[${p1}]</span>`;
-                });
-                changed = true;
-            }
-
-            if (changed) {
-                const span = document.createElement('span');
-                span.innerHTML = text;
-                node.parentNode.replaceChild(span, node);
-            }
+            if (text !== originalText) line.innerHTML = text;
+            line.dataset.converted = '1';
         });
     }
-
-    
-
     // ==================== 连续配图 → 画廊 ====================
     // 阅读页把正文逐行渲染成 .content-line（空行是 .empty-line），
     // [img:xxx] 转换后每行是 <figure class="local-image-figure">…</figure>。
@@ -1107,7 +1067,7 @@
     
     window.convertEndingMark = convertEndingMark;
     
-    window.processTextNodesOnly = processTextNodesOnly;
+    window.convertAllTextEmoji = convertAllTextEmoji;
     
     window.escapeHtml = escapeHtml;
 

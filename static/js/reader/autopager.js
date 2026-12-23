@@ -78,22 +78,12 @@
         statusEl.hidden = true;
     }
 
-    // 本机版内容转换：与 read_chapter.html 内联初始化完全同序，只对新节点跑。
-    // 不能全局重跑——本机版转换没有"跳过已转换"保护，会二次包裹 span。
+    // 内容转换：直接复用 reader-core.js 的 convertAllTextEmoji（2026-12-23 对齐 Docker 版）。
+    // 它按 data-converted 标记只处理未转换的行，天然幂等 ——
+    // 所以这里不再需要复制一条转换链，也不必担心二次包裹 span。
+    // 调用点在 appendChild 之后，新追加的行已经在 DOM 里，能被正常捡到。
     function convertNewNodes(nodes) {
-        nodes.forEach(function (node) {
-            if (!node.classList || !node.classList.contains('content-line')) return;
-            var text = node.innerHTML;
-            var originalText = text;
-            if (typeof convertLocalImages === 'function') { text = convertLocalImages(text); }
-            if (typeof convertLocalVideos === 'function') { text = convertLocalVideos(text); }
-            if (typeof convertLocalAudios === 'function') { text = convertLocalAudios(text); }
-            if (typeof convertImageLinks === 'function') { text = convertImageLinks(text); }
-            if (typeof convertTextEmoji === 'function') { text = convertTextEmoji(text); }
-            if (typeof highlightQuotesAndBrackets === 'function') { text = highlightQuotesAndBrackets(text); }
-            if (typeof convertEndingMark === 'function') { text = convertEndingMark(text); }
-            if (text !== originalText) node.innerHTML = text;
-        });
+        if (typeof convertAllTextEmoji === 'function') convertAllTextEmoji();
     }
 
     function postProcess(nodes) {

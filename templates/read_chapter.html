@@ -648,26 +648,12 @@
             // ===== 5. 先转换内容 =====
             const readingContent = document.getElementById('readingContent');
             if (readingContent) {
-                const lines = readingContent.querySelectorAll('.content-line');
-                let convertedCount = 0;
-
-                lines.forEach(line => {
-                    let text = line.innerHTML;
-                    let originalText = text;
-
-                    if (typeof convertLocalImages === 'function') { text = convertLocalImages(text); }
-                    if (typeof convertLocalVideos === 'function') { text = convertLocalVideos(text); }
-                    if (typeof convertLocalAudios === 'function') { text = convertLocalAudios(text); }
-                    if (typeof convertImageLinks === 'function') { text = convertImageLinks(text); }
-                    if (typeof convertTextEmoji === 'function') { text = convertTextEmoji(text); }
-                    if (typeof highlightQuotesAndBrackets === 'function') { text = highlightQuotesAndBrackets(text); }
-                    if (typeof convertEndingMark === 'function') { text = convertEndingMark(text); }
-
-                    if (text !== originalText) {
-                        line.innerHTML = text;
-                        convertedCount++;
-                    }
-                });
+                // 正文转换统一走 reader-core.js 的 convertAllTextEmoji：
+                // 逐行就地转换 + data-converted 标记，与 Docker 版同一份实现。
+                // 转换链只有一处定义，首屏和无缝续读都调它。
+                if (typeof convertAllTextEmoji === 'function') {
+                    convertAllTextEmoji();
+                }
 
 
                 // ===== 5.5 连续配图合并为画廊（reader-core.js）=====
