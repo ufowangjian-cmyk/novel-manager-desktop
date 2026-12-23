@@ -563,3 +563,110 @@ def extract_preview_clean(lines, max_lines=6, max_chars=300):
         preview = preview[:max_chars].rstrip() + '……'
 
     return preview
+
+
+# ==================== 文本读取与命名 ====================
+# 四个两版必须同款的工具：去扩展名、名称归一、读文件头、整本读取解码。
+#
+# 为什么值得共用：读文件头的解码顺序两版曾经不同 —— Docker 版先按 text 模式
+# 试 utf-8，失败后退到 utf-8/errors='ignore'，于是 GBK 书头直接丢字，书名作者
+# 站点全解析不出来；整本读取的返回值也一边二元组、一边三元组，调用点各自适配，
+# 改一处得记两套。现在统一到这份实现。
+#
+# chardet 不是标准库：两版都把它当硬依赖（见 requirements.txt），这里仍按可选
+# 导入处理 —— 缺失时退回 utf-8，避免核心模块在精简环境里 import 就炸。
+
+try:
+    import chardet
+except ImportError:  # pragma: no cover - 两版正常环境都装了
+    chardet = None
+
+
+def strip_txt_ext(filename):
+    """去掉结尾的 .txt/.TXT（只去结尾，避免标题里的 .txt 被误伤）
+
+    ⚠️ 不要用 filename.replace('.txt','')：那样 'a.txt版本.txt' 会变成
+    'a版本'、'我的书.txt.txt' 会变成 '我的书'，导致配图目录名对不上。
+    """
+    if not filename:
+        return ''
+    if filename.lower().endswith('.txt'):
+        return filename[:-4]
+    return filename
+
+
+def normalize_name(name, type='site'):
+    """标准化名称：站点去空白转小写，作者/标签转小写，「未知」原样返回。"""
+    if not name or name == '未知作者' or name == '未知网站' or name == '未知':
+        return name
+
+    if type == 'site':
+        return name.strip().lower()
+    if type == 'author':
+        return name.lower()
+    if type == 'tag':
+        return name.lower()
+    return name.strip()
+
+
+def read_file_header(file_path, max_size=16384):
+    """只读文件头部若干字节并解码。
+
+    解码顺序 utf-8 → gbk → utf-8(errors='ignore')：GBK 书头必须先试 gbk，
+    落到 errors='ignore' 就等于把中文全删掉。读不到返回 None。
+    """
+    try:
+        with open(file_path, 'rb') as f:
+            f.seek(0)
+            raw_data = f.read(max_size)
+
+        try:
+            content = raw_data.decode('utf-8')
+        except Exception:
+            try:
+                content = raw_data.decode('gbk')
+            except Exception:
+                content = raw_data.decode('utf-8', errors='ignore')
+
+        if content.startswith('\ufeff'):
+            content = content[1:]
+
+        return content
+
+    except Exception as e:
+        print(f"❌ 读取文件出错：{e}")
+        return None
+
+
+def read_and_decode_novel(file_path):
+    """一次性读取并解码整本小说，返回 (raw_bytes, text, encoding)。
+
+    扫描时 work_id 与详情解析都需要全文，过去各读一次；
+    抽出公共实现让调用方读一次、两处复用。解码顺序与
+    parse_novel_details 保持一致，保证两条路径结果相同。
+    encoding 必须原样传给 parse_novel_details —— 它会进入行索引缓存，
+    传哨兵值（如 'prefetched'）会让阅读页的增量解码器直接抛 LookupError。
+    """
+    with open(file_path, 'rb') as f:
+        raw_data = f.read()
+
+    if raw_data[:3] == b'\xef\xbb\xbf':
+        return raw_data, raw_data[3:].decode('utf-8'), 'utf-8'
+    if raw_data[:2] == b'\xff\xfe':
+        return raw_data, raw_data[2:].decode('utf-16-le'), 'utf-16-le'
+    if raw_data[:2] == b'\xfe\xff':
+        return raw_data, raw_data[2:].decode('utf-16-be'), 'utf-16-be'
+
+    for enc in ('utf-8', 'gbk', 'gb18030', 'big5'):
+        try:
+            return raw_data, raw_data.decode(enc), enc
+        except UnicodeDecodeError:
+            continue
+
+    detected = 'utf-8'
+    if chardet is not None:
+        try:
+            detected = chardet.detect(raw_data[:65536]).get('encoding') or 'utf-8'
+        except Exception:
+            detected = 'utf-8'
+    return raw_data, raw_data.decode(detected, errors='ignore'), detected

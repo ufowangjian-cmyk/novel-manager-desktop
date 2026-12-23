@@ -31,6 +31,8 @@ from novel_core import (
     intro_text_part, is_valid_intro, _intro_section_start,
     # 作品指纹
     extract_work_id_set, work_id_from_set, read_text_for_fingerprint,
+    # 文本读取与命名
+    strip_txt_ext, normalize_name, read_file_header, read_and_decode_novel,
 )
 
 import traceback
@@ -954,19 +956,6 @@ def save_cache():
         traceback.print_exc()
 
 
-def strip_txt_ext(filename):
-    """去掉结尾的 .txt/.TXT（只去结尾，避免标题里的 .txt 被误伤）
-
-    ⚠️ 不要用 filename.replace('.txt','')：那样 'a.txt版本.txt' 会变成
-    'a版本'、'我的书.txt.txt' 会变成 '我的书'，导致配图目录名对不上。
-    """
-    if not filename:
-        return ''
-    if filename.lower().endswith('.txt'):
-        return filename[:-4]
-    return filename
-
-
 def get_image_folder_for_novel(filename):
     """获取小说对应的配图文件夹路径（统一版本）
 
@@ -1865,45 +1854,6 @@ def parse_progress(filename):
     return "未知"
 
 
-def read_file_header(file_path, max_size=16384):
-    """只读取文件头部"""
-    try:
-        with open(file_path, 'rb') as f:
-            f.seek(0)
-            raw_data = f.read(max_size)
-        
-        try:
-            content = raw_data.decode('utf-8')
-        except Exception:
-            try:
-                content = raw_data.decode('gbk')
-            except Exception:
-                content = raw_data.decode('utf-8', errors='ignore')
-        
-        if content.startswith('\ufeff'):
-            content = content[1:]
-        
-        return content
-        
-    except Exception as e:
-        print(f"❌ 读取文件出错：{e}")
-        return None
-
-
-def normalize_name(name, type='site'):
-    """标准化名称"""
-    if not name or name == '未知作者' or name == '未知网站' or name == '未知':
-        return name
-    
-    if type == 'site':
-        return name.strip().lower()
-    if type == 'author':
-        return name.lower()
-    if type == 'tag':
-        return name.lower()
-    return name.strip()
-
-
 # ==================== 阅读页分隔符规则（唯一来源） ====================
 # 阅读页 static/js/reader/reader-ui.js 的 separatorDisplay 按下面五类判断整行符号行：
 # 命中就渲染成几何图形（三点 / 四角星 / 空心菱形 / 渐隐线），不命中则原样显示成一行符号。
@@ -2612,38 +2562,6 @@ def detect_chapter_missing(content):
 # (realpath, size, mtime) -> work_id（进程内缓存，避免反复读全文）
 _work_id_file_cache = OrderedDict()
 MAX_WORK_ID_FILE_CACHE = 2000
-
-
-def read_and_decode_novel(file_path):
-    """一次性读取并解码整本小说，返回 (raw_bytes, text, encoding)。
-
-    扫描时 work_id 与详情解析都需要全文，过去各读一次；
-    抽出公共实现让调用方读一次、两处复用。解码顺序与
-    parse_novel_details 保持一致，保证两条路径结果相同。
-    encoding 必须原样传给 parse_novel_details —— 它会进入行索引缓存，
-    传哨兵值（如 'prefetched'）会让阅读页的增量解码器直接抛 LookupError。
-    """
-    with open(file_path, 'rb') as f:
-        raw_data = f.read()
-
-    if raw_data[:3] == b'\xef\xbb\xbf':
-        return raw_data, raw_data[3:].decode('utf-8'), 'utf-8'
-    if raw_data[:2] == b'\xff\xfe':
-        return raw_data, raw_data[2:].decode('utf-16-le'), 'utf-16-le'
-    if raw_data[:2] == b'\xfe\xff':
-        return raw_data, raw_data[2:].decode('utf-16-be'), 'utf-16-be'
-
-    for enc in ('utf-8', 'gbk', 'gb18030', 'big5'):
-        try:
-            return raw_data, raw_data.decode(enc), enc
-        except UnicodeDecodeError:
-            continue
-
-    try:
-        detected = chardet.detect(raw_data[:65536]).get('encoding') or 'utf-8'
-    except Exception:
-        detected = 'utf-8'
-    return raw_data, raw_data.decode(detected, errors='ignore'), detected
 
 
 def compute_work_id(file_path, _use_cache=True, text=None):
