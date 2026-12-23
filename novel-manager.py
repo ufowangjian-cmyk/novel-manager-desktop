@@ -18,6 +18,7 @@ import json
 # 两版共享的纯逻辑（作品指纹算法等）。改这里等于两版同时改。
 # 两版共享的纯逻辑（作品指纹 / 章节识别 / 行分类 / 简介预览）。
 # 改 novel_core.py 等于两版同时改。
+import novel_core as nc
 from novel_core import (
     # 章节标题与文本行判定
     LEVEL1_PATTERN, LEVEL2_PATTERN, LEVEL3_PATTERN, BARE_LEVEL3_PATTERN,
@@ -31,6 +32,8 @@ from novel_core import (
     intro_text_part, is_valid_intro, _intro_section_start,
     # 作品指纹
     extract_work_id_set, work_id_from_set, read_text_for_fingerprint,
+    # 标签状态
+    MEDIA_TAG_NAMES,
     # 文本读取与命名
     strip_txt_ext, normalize_name, read_file_header, read_and_decode_novel,
 )
@@ -496,7 +499,7 @@ def load_tag_rules():
 TAG_RULES = load_tag_rules()
 TAG_IMPLICATIONS = TAG_RULES.get('implications', {})
 TAG_ALIASES = TAG_RULES.get('aliases', {})
-TAG_KEYWORDS = [str(k) for k in TAG_RULES.get('keywords', [])]
+TAG_KEYWORDS = nc.normalize_tag_keywords(TAG_RULES.get('keywords', []))
 
 TAG_KEYWORDS_LOWER = []
 TAG_ALIAS_TO_MAIN = {}
@@ -505,7 +508,8 @@ TAG_ALIAS_TO_MAIN = {}
 def refresh_tag_rule_caches():
     """重建标签关键词/别名查询缓存。规则变化后必须调用。"""
     global TAG_KEYWORDS_LOWER, TAG_ALIAS_TO_MAIN
-    TAG_KEYWORDS_LOWER = [str(k).lower() for k in TAG_KEYWORDS]
+    TAG_KEYWORDS_LOWER = nc.build_keyword_lower(TAG_KEYWORDS)
+    TAG_ALIAS_TO_MAIN = nc.build_alias_lookup(TAG_ALIASES)
     # 基准密度表跟着规则一起重载（新增/删除关键词后要重新统计）。
     # 本函数在 load_tag_base_density 定义之前就会被调用，这里用
     # globals().get 探针避免 NameError。
@@ -515,15 +519,6 @@ def refresh_tag_rule_caches():
             loader(TAG_RULES)
         except Exception:
             pass
-    lookup = {}
-    for main_tag, aliases in (TAG_ALIASES or {}).items():
-        main = str(main_tag)
-        lookup[main.lower()] = main
-        for alias in (aliases or []):
-            alias_text = str(alias).strip()
-            if alias_text:
-                lookup[alias_text.lower()] = main
-    TAG_ALIAS_TO_MAIN = lookup
 
 
 refresh_tag_rule_caches()
@@ -985,7 +980,6 @@ def get_image_folder_for_novel(filename):
 # 「配图 / 视频 / 音频」是**文件系统存在性标记**，只能由 scan_media_types()
 # 按配图目录实际内容生成，绝不能参与正文关键词匹配
 # （小说正文里提到「视频」二字太常见，会把大量纯文字小说误标成「视频」）。
-MEDIA_TAG_NAMES = frozenset({'配图', '视频', '音频'})
 
 IMAGE_EXTENSIONS_ALL = frozenset({
     '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg', '.avif',
@@ -1964,6 +1958,7 @@ _CH_REST_LIMIT = 30
 # 裸词首字（楔/引/前/外/后/序/正/番/间/尾）自动并入，别再手写遗漏——
 # 「外传」曾经因为这里没有「外」被整类跳过（排版检测漏报）。
 _CH_HEAD_CHARS = set('第上下前后中终序') | {w[0] for w in _BARE_CHAPTER_WORDS}
+_BARE_CH_TITLES = _BARE_CHAPTER_WORDS   # 派生自 novel_core 的唯一定义处，别在这里另起一份
 
 
 def _extract_chapter_candidates(content):
@@ -2596,6 +2591,17 @@ def compute_work_id(file_path, _use_cache=True, text=None):
 
 
 # ==================== 快速解析文件头部获取元数据 =====================
+def _tag_body_gate(keyword_lower):
+    """正文打标门槛：(最少次数, 最低密度次/万字)。
+
+    基准密度表为空时先惰性载入一次 —— 启动阶段的规则刷新早于
+    load_tag_base_density 定义，那一次探针拿不到函数，表是空的。
+    """
+    if not _TAG_BASE_DENSITY:
+        load_tag_base_density(TAG_RULES)
+    return nc._tag_body_gate(keyword_lower, _TAG_BASE_DENSITY)
+
+
 def parse_file_content_fast(file_path):
     """快速解析TXT文件头部获取元数据（包含简介）"""
     current_hash = get_file_hash(file_path)
@@ -2794,10 +2800,10 @@ def parse_file_content_fast(file_path):
             else:
                 # 弱信号：正文 —— 需达到自适应门槛（基准密度 × 系数）
                 min_count, min_per_10k = _tag_body_gate(keyword_lower)
-                hit = _tag_keyword_hits(body_text_lower, keyword_lower,
+                hit = nc._tag_keyword_hits(body_text_lower, keyword_lower,
                                         min_count, min_per_10k, body_len)
             if hit:
-                tags_set.add(normalize_tag(original_keyword))
+                tags_set.add(nc.normalize_tag(original_keyword, TAG_ALIAS_TO_MAIN))
     
     # ===== 在 parse_file_content_fast 中 =====
 
@@ -2828,14 +2834,14 @@ def parse_file_content_fast(file_path):
     if tags:
         if CONFIG.get('enable_derived_tags', True):
             direct_hits = set(tags)
-            derived = derive_tags(tags)
+            derived = nc.derive_tags(tags, TAG_IMPLICATIONS)
             # 记录哪些是推断出来的（不在直接命中集合里），权重会打折
             tag_sources['derived'] = {t for t in derived if t not in direct_hits}
             tags = derived
-        tags = clean_tags(tags)
+        tags = nc.clean_tags(tags, TAG_ALIAS_TO_MAIN)
         # 按权重排序：最相关的排前面，首页/卡片只展示前 3 个（max_tags_display）。
         # 同时解决 set 顺序受哈希随机化影响、每次重启顺序都可能变的问题（2026-11-08）。
-        tags = score_tags(tags, tag_sources)
+        tags = nc.score_tags(tags, tag_sources)
 
     # 预览无条件提取：即使有简介也留一份正文开头，
     # 前端在卡片上展示时更丰富，且两边缓存字段才能对齐。
@@ -2875,50 +2881,7 @@ def parse_file_content_fast(file_path):
 
 
 # ================== 标签相关函数 ==================
-def normalize_tag(tag):
-    """把各种别名统一为主标签"""
-    if not tag:
-        return ''
-    tag = str(tag).lower().strip()
-    return TAG_ALIAS_TO_MAIN.get(tag, tag)
-
 # ================== 清理和规范化标签 ==================
-def clean_tags(tags_list):
-    """清理和规范化标签"""
-    if not tags_list:
-        return []
-    
-    mapped = [normalize_tag(tag) for tag in tags_list if tag]
-    
-    seen = set()
-    result = []
-    for tag in mapped:
-        tag = tag.strip()
-        if tag and tag != '无' and len(tag) <= 12:
-            if tag not in seen:
-                seen.add(tag)
-                result.append(tag)
-    
-    return result
-
-
-def derive_tags(original_tags_list):
-    """根据已有标签推导隐含的上级标签"""
-    if not original_tags_list or not CONFIG.get('enable_derived_tags', True):
-        return list(original_tags_list or [])
-
-    result = set(original_tags_list)
-    queue = list(result)
-    while queue:
-        tag = queue.pop()
-        for implied_tag in TAG_IMPLICATIONS.get(tag, []):
-            if implied_tag not in result:
-                result.add(implied_tag)
-                queue.append(implied_tag)
-
-    return list(result)
-
-
 # ===== 标签打标：信号分层 + 频次门槛（2026-12-17，两版一致）=====
 #
 # 起因：原逻辑是「正文里出现关键词就打标签」，出现一次也算。
@@ -2942,38 +2905,8 @@ def derive_tags(original_tags_list):
 #   「出轨」正文命中 137 → 51，「绿帽」149 → 56。
 
 # 正文命中的最低出现次数
-TAG_BODY_MIN_COUNT = 3
 # 正文命中的最低密度（次/万字）
-TAG_BODY_MIN_PER_10K = 1.0
 # 单字关键词（母/父）几乎没有信息量，正文门槛加倍
-TAG_BODY_MIN_COUNT_SINGLE = 6
-TAG_BODY_MIN_PER_10K_SINGLE = 2.0
-
-
-def _tag_body_threshold(keyword):
-    """正文打标的门槛：单字词门槛更高。"""
-    if len(keyword) <= 1:
-        return TAG_BODY_MIN_COUNT_SINGLE, TAG_BODY_MIN_PER_10K_SINGLE
-    return TAG_BODY_MIN_COUNT, TAG_BODY_MIN_PER_10K
-
-
-def _tag_keyword_hits(text_lower, keyword, min_count, min_per_10k, text_len):
-    """关键词在文本里是否达到打标门槛。
-
-    - 出现次数 ≥ min_count
-    - 密度 ≥ min_per_10k 次/万字
-    - 且不是每一处都被否定词修饰（「不是出轨」「没有出轨」不算命中）
-    """
-    if not keyword or not text_lower:
-        return False
-    count = text_lower.count(keyword)
-    if count < min_count:
-        return False
-    if text_len:
-        density = count / text_len * 10000
-        if density < min_per_10k:
-            return False
-    return not _tag_negated_only(text_lower, keyword)
 
 
 # ===== 标签打标：信号分层 + 自适应门槛（2026-12-17，两版一致）=====
@@ -3007,11 +2940,8 @@ def _tag_keyword_hits(text_lower, keyword, min_count, min_per_10k, text_len):
 #   平均每书标签数 47.4 → 18.6，覆盖率 >30% 的无区分度标签 45 → 9 个。
 
 # 正文命中门槛：密度需达到该词基准密度的倍数
-TAG_DENSITY_FACTOR = 1.5
 # 正文命中门槛：绝对下限（次/万字），防止基准极低的词一次命中就打标
-TAG_MIN_PER_10K = 1.5
 # 正文命中门槛：最少出现次数
-TAG_MIN_COUNT = 2
 # 关键词基准密度表文件：自动统计的统计数据，随代码分发（不含用户信息）
 TAG_BASE_DENSITY_FILE = os.path.join(DATA_DIR, 'tag_base_density.json')
 # {关键词: 基准密度(次/万字)}
@@ -3046,59 +2976,10 @@ def load_tag_base_density(rules=None):
     return _TAG_BASE_DENSITY
 
 
-def _tag_body_gate(keyword_lower):
-    """正文打标门槛：(最少次数, 最低密度次/万字)。"""
-    if not _TAG_BASE_DENSITY:
-        # 惰性加载：规则刷新钩子在本模块定义之前就跑过，
-        # 那时探针拿不到函数、基准表就没被载入，这里兜底重新读。
-        load_tag_base_density(TAG_RULES)
-    base = _TAG_BASE_DENSITY.get(keyword_lower)
-    if base:
-        return TAG_MIN_COUNT, max(TAG_MIN_PER_10K, base * TAG_DENSITY_FACTOR)
-    # 没有基准数据（新加的关键词）→ 用保守的默认值
-    return TAG_MIN_COUNT + 1, TAG_MIN_PER_10K
-
-
-def _tag_keyword_hits(text_lower, keyword, min_count, min_per_10k, text_len):
-    """关键词在文本里是否达到打标门槛。
-
-    - 出现次数 ≥ min_count
-    - 密度 ≥ min_per_10k 次/万字
-    - 且不是每一处都被否定词修饰（「不是出轨」「没有出轨」不算命中）
-    """
-    if not keyword or not text_lower:
-        return False
-    count = text_lower.count(keyword)
-    if count < min_count:
-        return False
-    if text_len:
-        density = count / text_len * 10000
-        if density < min_per_10k:
-            return False
-    return not _tag_negated_only(text_lower, keyword)
-
-
 # ================== 否定上下文（打标签时用） ==================
 # 「不是NTR」「没有出轨」会让关键词命中，但语义是反的，打标签就是错的。
 # 只认"紧挨着关键词"的否定：前置串去掉空白后结尾是「不是/没有/并非…」
 # 或单字 没/非/未/无/别。单字「不」刻意不收：「不同性格」里的「同性」会被误杀。
-_TAG_NEG_PHRASES = ('不是', '没有', '并非', '不算', '不含', '不涉', '绝不是',
-                    '杜绝', '拒绝', '无任何', '没有任何')
-_TAG_NEG_CHARS = '没非未无别'
-
-
-def _tag_negated_only(text, keyword):
-    """关键词的每一处出现都紧跟在否定词后面 → True（不该打这个标签）。"""
-    start = 0
-    while True:
-        pos = text.find(keyword, start)
-        if pos < 0:
-            return True
-        prefix = text[max(0, pos - 8):pos].rstrip(' \t\u3000\r\n')
-        if prefix.endswith(_TAG_NEG_PHRASES) or (prefix and prefix[-1] in _TAG_NEG_CHARS):
-            start = pos + len(keyword)
-            continue
-        return False
 
 
 # ================== 标签权重排序（与 Docker 版同一套） ==================
@@ -3109,56 +2990,6 @@ def _tag_negated_only(text, keyword):
 #   * 章节标题 —— 作者精选的概括
 #   * 简介区 —— 内容摘要
 #   * 正文头部 —— 可能只是偶然提及
-TAG_WEIGHT_FILENAME = 6
-TAG_WEIGHT_CHAPTER = 4
-TAG_WEIGHT_INTRO = 2
-TAG_WEIGHT_BODY = 1
-TAG_DERIVED_FACTOR = 0.5
-
-
-def score_tags(tags, sources):
-    """给标签排序：置顶层（状态 / 显式声明）在前，其余按信号权重降序。"""
-    if not tags:
-        return []
-
-    meta_tags = sources.get('meta') or set()
-    status_tags = sources.get('status') or set()
-    derived_tags = sources.get('derived') or set()
-    filename_text = sources.get('filename') or ''
-    chapter_text = sources.get('chapter') or ''
-    intro_text = sources.get('intro') or ''
-    body_text = sources.get('body') or ''
-
-    pinned = []
-    scored = []
-
-    for tag in tags:
-        if not tag:
-            continue
-        if tag in status_tags:
-            pinned.append((0, tag))
-            continue
-        if tag in meta_tags:
-            pinned.append((1, tag))
-            continue
-
-        tag_lower = tag.lower()
-        score = 0.0
-        score += min(filename_text.count(tag_lower), 3) * TAG_WEIGHT_FILENAME
-        score += min(chapter_text.count(tag_lower), 5) * TAG_WEIGHT_CHAPTER
-        score += min(intro_text.count(tag_lower), 5) * TAG_WEIGHT_INTRO
-        score += min(body_text.count(tag_lower), 5) * TAG_WEIGHT_BODY
-
-        if tag in derived_tags and score > 0:
-            score *= TAG_DERIVED_FACTOR
-        if score <= 0:
-            score = 0.1
-
-        scored.append((score, tag))
-
-    pinned.sort(key=lambda x: (x[0], x[1]))
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    return [tag for _, tag in pinned] + [tag for _, tag in scored]
 
 
 # ================== 检测文件编码（统一版本） ==================
@@ -6139,7 +5970,7 @@ def reload_tag_rules():
         rules = load_json_file(TAG_RULES_FILE, {})
         TAG_IMPLICATIONS = rules.get('implications', {}) or {}
         TAG_ALIASES = rules.get('aliases', {}) or {}
-        TAG_KEYWORDS = [str(k) for k in rules.get('keywords', [])]
+        TAG_KEYWORDS = nc.normalize_tag_keywords(rules.get('keywords', []))
         refresh_tag_rule_caches()
         tag_parse_cache.clear()
         logger.info("标签规则已重载，已清空缓存")
@@ -6530,7 +6361,7 @@ def import_tag_rules():
         
         if 'keywords' in rules:
             global TAG_KEYWORDS
-            TAG_KEYWORDS = rules['keywords']
+            TAG_KEYWORDS = nc.normalize_tag_keywords(rules['keywords'])
         if 'aliases' in rules:
             global TAG_ALIASES
             TAG_ALIASES = rules['aliases']

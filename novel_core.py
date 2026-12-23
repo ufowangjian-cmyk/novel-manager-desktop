@@ -670,3 +670,203 @@ def read_and_decode_novel(file_path):
         except Exception:
             detected = 'utf-8'
     return raw_data, raw_data.decode(detected, errors='ignore'), detected
+
+
+# ==================== 标签：规则派生 + 打分 ====================
+# 媒体标签：只由配图目录里的实际文件类型决定，绝不参与正文关键词匹配。
+MEDIA_TAG_NAMES = frozenset({'配图', '视频', '音频'})
+
+# 这一层只管「怎么算」，不管「规则从哪来」：
+#   关键词表、别名表、派生规则、基准密度表都由调用方读好 JSON 再传进来，
+#   核心不读 data/、不碰文件，也不持有可变全局状态（两版的规则热重载各自负责写盘）。
+#
+# 两版原来的差别都在这儿收敛掉：
+#   * 别名归一：Docker 版每次 O(规则数) 逐条比对，桌面版用预建查找表 → 统一用查找表
+#   * 派生标签：Docker 版不看 enable_derived_tags，桌面版看 → 统一由调用方判定后调用
+#   * 关键词大小写：只有 Docker 版把纯英文关键词转小写 → 统一转（否则大写关键词永远命中不到）
+
+TAG_WEIGHT_FILENAME = 6
+TAG_WEIGHT_CHAPTER = 4
+TAG_WEIGHT_INTRO = 2
+TAG_WEIGHT_BODY = 1
+TAG_DERIVED_FACTOR = 0.5
+
+# 正文命中门槛：密度需达到该词基准密度的倍数
+TAG_DENSITY_FACTOR = 1.5
+# 正文命中门槛：绝对下限（次/万字），防止基准极低的词一次命中就打标
+TAG_MIN_PER_10K = 1.5
+# 正文命中门槛：最少出现次数
+TAG_MIN_COUNT = 2
+
+# 否定上下文：「不是出轨」「没有出轨」不算命中。
+# 只认紧挨着关键词的否定，单字「不」刻意不收 ——「不同性格」里的「同性」会被误杀。
+_TAG_NEG_PHRASES = ('不是', '没有', '并非', '不算', '不含', '不涉', '绝不是',
+                    '杜绝', '拒绝', '无任何', '没有任何')
+_TAG_NEG_CHARS = '没非未无别'
+
+
+def normalize_tag_keywords(keywords):
+    """英文关键词统一小写，避免重载后大小写不一致导致命中不到。"""
+    if not isinstance(keywords, list):
+        return []
+    return [k.lower() if isinstance(k, str) and k.isalpha() else k
+            for k in keywords if k]
+
+
+def build_keyword_lower(keywords):
+    """关键词的小写副本，与关键词表一一对应（打标时按下标取原词）。"""
+    return [str(k).lower() for k in (keywords or [])]
+
+
+def build_alias_lookup(aliases):
+    """{别名小写: 主标签} 查找表，别名归一不必每次遍历规则。"""
+    lookup = {}
+    for main_tag, alias_list in (aliases or {}).items():
+        main = str(main_tag)
+        lookup[main.lower()] = main
+        for alias in (alias_list or []):
+            alias_text = str(alias).strip()
+            if alias_text:
+                lookup[alias_text.lower()] = main
+    return lookup
+
+
+def normalize_tag(tag, alias_to_main):
+    """把各种别名统一为主标签。"""
+    if not tag:
+        return ''
+    tag = str(tag).lower().strip()
+    return alias_to_main.get(tag, tag)
+
+
+def clean_tags(tags_list, alias_to_main):
+    """清理和规范化标签：别名归一、去重、丢掉「无」和过长垃圾。"""
+    if not tags_list:
+        return []
+
+    mapped = [normalize_tag(tag, alias_to_main) for tag in tags_list if tag]
+
+    seen = set()
+    result = []
+    for tag in mapped:
+        tag = tag.strip()
+        if tag and tag != '无' and len(tag) <= 12:
+            if tag not in seen:
+                seen.add(tag)
+                result.append(tag)
+
+    return result
+
+
+def derive_tags(original_tags_list, implications):
+    """根据已有标签推导隐含的上级标签（多轮传递，直到不再新增）。"""
+    if not original_tags_list:
+        return []
+
+    result = set(original_tags_list)
+    queue = list(result)
+    while queue:
+        tag = queue.pop()
+        for implied_tag in (implications or {}).get(tag, []):
+            if implied_tag not in result:
+                result.add(implied_tag)
+                queue.append(implied_tag)
+
+    return list(result)
+
+
+def _tag_body_gate(keyword_lower, base_density,
+                   min_count=TAG_MIN_COUNT, min_per_10k=TAG_MIN_PER_10K,
+                   factor=TAG_DENSITY_FACTOR):
+    """正文打标门槛：(最少次数, 最低密度次/万字)。
+
+    base_density 是「该词在全书库的基准密度」表；表里没有这个词（新加的关键词）
+    就用保守的默认值，避免一两次偶然命中就打标。
+    """
+    base = (base_density or {}).get(keyword_lower)
+    if base:
+        return min_count, max(min_per_10k, base * factor)
+    return min_count + 1, min_per_10k
+
+
+def _tag_keyword_hits(text_lower, keyword, min_count, min_per_10k, text_len):
+    """关键词在文本里是否达到打标门槛。
+
+    - 出现次数 ≥ min_count
+    - 密度 ≥ min_per_10k 次/万字
+    - 且不是每一处都被否定词修饰（「不是出轨」「没有出轨」不算命中）
+    """
+    if not keyword or not text_lower:
+        return False
+    count = text_lower.count(keyword)
+    if count < min_count:
+        return False
+    if text_len:
+        density = count / text_len * 10000
+        if density < min_per_10k:
+            return False
+    return not _tag_negated_only(text_lower, keyword)
+
+
+def _tag_negated_only(text, keyword):
+    """关键词的每一处出现都紧跟在否定词后面 → True（不该打这个标签）。"""
+    start = 0
+    while True:
+        pos = text.find(keyword, start)
+        if pos < 0:
+            return True
+        prefix = text[max(0, pos - 8):pos].rstrip(' \t\u3000\r\n')
+        if prefix.endswith(_TAG_NEG_PHRASES) or (prefix and prefix[-1] in _TAG_NEG_CHARS):
+            start = pos + len(keyword)
+            continue
+        return False
+
+
+def score_tags(tags, sources):
+    """给标签排序：置顶层（状态 / 显式声明）在前，其余按信号权重降序。
+
+    sources: {'meta','status','derived','filename','chapter','intro','body'}
+    结果可复现：同分按标签名升序，不受 set 遍历顺序影响。
+    """
+    if not tags:
+        return []
+
+    meta_tags = sources.get('meta') or set()
+    status_tags = sources.get('status') or set()
+    derived_tags = sources.get('derived') or set()
+    filename_text = sources.get('filename') or ''
+    chapter_text = sources.get('chapter') or ''
+    intro_text = sources.get('intro') or ''
+    body_text = sources.get('body') or ''
+
+    pinned = []     # (固定顺序, 标签) —— 状态 / 显式声明
+    scored = []     # (权重, 标签)
+
+    for tag in tags:
+        if not tag:
+            continue
+        if tag in status_tags:
+            pinned.append((0, tag))
+            continue
+        if tag in meta_tags:
+            pinned.append((1, tag))
+            continue
+
+        tag_lower = tag.lower()
+        score = 0.0
+        # 次数封顶，避免超长文本里高频词把权重撑爆
+        score += min(filename_text.count(tag_lower), 3) * TAG_WEIGHT_FILENAME
+        score += min(chapter_text.count(tag_lower), 5) * TAG_WEIGHT_CHAPTER
+        score += min(intro_text.count(tag_lower), 5) * TAG_WEIGHT_INTRO
+        score += min(body_text.count(tag_lower), 5) * TAG_WEIGHT_BODY
+
+        if tag in derived_tags and score > 0:
+            score *= TAG_DERIVED_FACTOR
+        if score <= 0:
+            score = 0.1
+
+        scored.append((score, tag))
+
+    pinned.sort(key=lambda x: (x[0], x[1]))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [tag for _, tag in pinned] + [tag for _, tag in scored]
