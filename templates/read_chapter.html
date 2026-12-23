@@ -607,6 +607,8 @@
     {% endif %}
 
     <!-- read_chapter.html 底部 -->
+    <!-- 无序号章节词表：唯一来源 novel_core._BARE_CHAPTER_WORDS，供 reader-ui.js 构造 level2 正则 -->
+    <script>window.NM_BARE_CHAPTER_ALT = {{ bare_chapter_alt | default('', true) | tojson }};</script>
     <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <script src="{{ url_for('static', filename='js/reader/reader-core.js') }}?v={{ css_version }}"></script>
     <script src="{{ url_for('static', filename='js/reader/reader-viewer.js') }}?v={{ css_version }}"></script>

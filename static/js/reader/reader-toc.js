@@ -80,7 +80,8 @@
         }
 
         // 点击章节后自动关闭抽屉（不加延迟，让浏览器先处理跳转）
-        bodyEl.querySelectorAll('.toc-item').forEach(item => {
+        // 注意：空章节是不可点击的 <span>，不参与关闭逻辑
+        bodyEl.querySelectorAll('a.toc-item').forEach(item => {
             item.addEventListener('click', () => {
                 // 浏览器会跳转，抽屉关闭只是视觉上的
                 closeTocDrawer();

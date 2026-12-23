@@ -5287,6 +5287,9 @@ def read_chapter(file_path, line_number):
         end_line=end_line,
         total_lines=total_lines,
         all_chapters=all_chapters,
+        # 无序号章节词表（楔子/外传/番外…）：唯一来源 novel_core._BARE_CHAPTER_WORDS，
+        # 注入给阅读页 JS 构造 level2 正则，避免前端手抄副本
+        bare_chapter_alt=_BARE_CHAPTER_ALT,
         current_chapter=current_chapter,
         prev_chapter=prev_chapter,
         next_chapter=next_chapter,
