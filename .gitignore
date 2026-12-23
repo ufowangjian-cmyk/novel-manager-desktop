@@ -62,3 +62,11 @@ _backup/
 _to_delete/
 novel-manager.py.bak-*
 traditional_whitelist.json
+
+# ========== 备份 / 冲突副本（任意位置） ==========
+# 2026-11-30 曾误入库 7 个 static/css/*.bak-20261130（内容已在历史里，可用 git show 取回）。
+# 旧版本一律走 git 历史，不要进版本库。
+*.bak
+*.bak-*
+*.orig
+*~

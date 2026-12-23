@@ -3,6 +3,12 @@
 面向想改代码、二次开发，或者让 AI 助手帮你部署的人。
 只想用起来的话看 [README.md](README.md) 就够了。
 
+> **本文是精简副本。** 两版共有规则的完整细则以
+> [Docker 版 DEVELOPMENT.md](https://github.com/ufowangjian-cmyk/novel-manager/blob/main/DEVELOPMENT.md) 为主本。
+> 本文只保留桌面版专属内容（Windows 托盘、单文件结构、EmEditor 联动、TXT 体检）与速查；
+> 共有规则（TXT 元数据、标签提取、阅读页渲染、简介预览提取、章节识别）改在 Docker 版，
+> 再决定是否同步到这里。
+
 ---
 
 ## 技术栈
