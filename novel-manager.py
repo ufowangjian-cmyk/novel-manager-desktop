@@ -16,10 +16,21 @@ import logging
 import json
 
 # 两版共享的纯逻辑（作品指纹算法等）。改这里等于两版同时改。
+# 两版共享的纯逻辑（作品指纹 / 章节识别 / 行分类 / 简介预览）。
+# 改 novel_core.py 等于两版同时改。
 from novel_core import (
-    extract_work_id_set,
-    work_id_from_set,
-    read_text_for_fingerprint,
+    # 章节标题与文本行判定
+    LEVEL1_PATTERN, LEVEL2_PATTERN, LEVEL3_PATTERN, BARE_LEVEL3_PATTERN,
+    _BARE_CHAPTER_ALT, _BARE_CHAPTER_WORDS, _clean_line, _META_PREFIXES,
+    _IMG_MARK_RE, _SEPARATOR_RE, _PURE_DATE_RE, _ANY_DATE_RE, _PUBLISH_WORDS,
+    is_level3, is_chapter_line, is_chapter_line_strict, is_meta_line,
+    is_separator_line, is_image_line,
+    # 简介与预览
+    _INTRO_MARKERS, _INTRO_MAX_CHARS, _INTRO_IMAGE_LINE_RE,
+    _match_intro_marker, extract_intro_clean, extract_preview_clean,
+    intro_text_part, is_valid_intro, _intro_section_start,
+    # 作品指纹
+    extract_work_id_set, work_id_from_set, read_text_for_fingerprint,
 )
 
 import traceback
@@ -363,26 +374,6 @@ print(f"   编辑器路径: {CONFIG['editor_path']}")
 print(f"   服务地址: {CONFIG['app_host']}:{CONFIG['app_port']}")
 print(f"   调试模式: {CONFIG['debug_mode']}")
 
-# ==================== 预编译正则表达式 ====================
-# 无序号章节名（裸词）。**唯一定义处** —— LEVEL2_PATTERN、_BARE_CH_TITLES、
-# _CH_HEAD_RES、_CH_HEAD_CHARS 全部从这里派生，新增词只改这一行。
-# 前端 static/js/reader/reader-ui.js 的 level2Pattern 是 JS 副本，需要手工同步。
-_BARE_CHAPTER_WORDS = (
-    '楔子', '引子', '引言', '前言', '前传', '外传', '后传',
-    '序言', '正文', '番外', '间幕', '后记', '尾声',
-)
-_BARE_CHAPTER_ALT = '|'.join(_BARE_CHAPTER_WORDS)
-
-LEVEL1_PATTERN = re.compile(r'^\s*(?:第(?:\d+|[〇零一二三四五六七八九十百千万]+)[册集卷部]|[上下前后中终序][册集卷部])\s*[：:\s·]?\s*.*$')
-LEVEL2_PATTERN = re.compile(r'^\s*(?:第(?:\d+|[〇零一二三四五六七八九十百千万]+)[篇章]|[上下前后中终序][篇章]|' + _BARE_CHAPTER_ALT + r')\s*[：:\s·]?\s*.*$')
-LEVEL3_PATTERN = re.compile(r'^\s*(?:第(?:\d+|[〇零一二三四五六七八九十百千万]+)[节回目幕])\s*[：:\s·]?\s*.{1,30}$')
-# 裸节标题：整行恰好「第X节/回/目/幕」，无后续文字。
-# LEVEL3_PATTERN 末尾要求 .{1,30}，漏掉很多小说的裸「第一节/第二节」独立标题行；
-# 但不能把 {1,30} 改 {0,30}——那会把正文「第三节，主角登场…」整句误判成标题。
-# 严格正则单独兜底：要求整行结束，绝不吃句子（2026-12-16，与 NAS 版同步）。
-BARE_LEVEL3_PATTERN = re.compile(r'^\s*第(?:\d+|[〇零一二三四五六七八九十百千万]+)[节回目幕]\s*[：:]?\s*$')
-def is_level3(line_clean):
-    return bool(LEVEL3_PATTERN.match(line_clean) or BARE_LEVEL3_PATTERN.match(line_clean))
 
 # ===================== 日志配置 =====================
 DEBUG_MODE = CONFIG.get('debug_mode', False) or os.environ.get('DEBUG_MODE', 'false').lower() == 'true'
@@ -1912,32 +1903,6 @@ def normalize_name(name, type='site'):
         return name.lower()
     return name.strip()
 
-# ==================== 预览提取函数 ====================
-# 与简介提取共用同一套「元数据行 / 图片行 / 章节行」判定，避免两处规则漂移
-def _clean_line(s):
-    """去掉首尾空白及零宽字符（简介/预览/元数据判定统一入口）"""
-    return s.strip(' \t\r\n\u3000\u200b\ufeff')
-
-
-# 元数据前缀：以这些开头的内容属于文件头信息，不能当简介或正文预览
-_META_PREFIXES = (
-    '书名：', '书名:', '作者：', '作者:', '链接：', '链接:',
-    '标签：', '标签:', '内容简介：', '内容简介:', '简介：', '简介:',
-    '说明：', '说明:', '首发于', '发布于', '发表于',
-    '发布：', '发布:', '首发：', '首发:', '发表：', '发表:',
-    '转发：', '转发:', '独发于', '转发于',
-    '分类：', '分类:', '状态：', '状态:', '字数：', '字数:',
-    '更新时间', '更新：', '更新:',
-    # 封面/配图标签行：内容是图片地址，不是正文
-    '封面图：', '封面图:', '封面：', '封面:', '配图：', '配图:', '插图：', '插图:',
-)
-
-# [img:…] 表情/图片标记（emoji_editor_v2 生成的格式）
-_IMG_MARK_RE = re.compile(r'\[\s*img\s*[:：]?[^\]]*\]', re.IGNORECASE)
-# 纯装饰分隔行：----- ===== *** ++++ 之类（含全角变体）
-_SEPARATOR_RE = re.compile(
-    r'^[\d\s\-/\\\.=_*#~·•。・．—–─━▬■□≡█○●◎＊※◇♦♢★☆❖✧⋆✽❋⁂﹡◆♡♥✿❀🌸🌺🌻💐☀☁☂☃♪♫♩♬→←↑↓↔⇒+＋＝－＿＃｜／＼|]{2,}$'
-)
 
 # ==================== 阅读页分隔符规则（唯一来源） ====================
 # 阅读页 static/js/reader/reader-ui.js 的 separatorDisplay 按下面五类判断整行符号行：
@@ -2030,105 +1995,6 @@ def scan_separator_lines(content, max_items=200):
             findings.append({'line': no, 'text': t[:120]})
     return {'count': total, 'items': findings,
             'truncated': total > len(findings), 'recognized': recognized}
-# 纯日期行
-_PURE_DATE_RE = re.compile(r'^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[日]?$')
-# 日期（不要求整行）
-_ANY_DATE_RE = re.compile(r'\d{4}[-/年]\d{1,2}[-/月]\d{1,2}')
-_PUBLISH_WORDS = ('首发', '发布', '发表', '转发', '独发',
-                  '发表于', '首发于', '发布于')
-
-
-def is_meta_line(t):
-    """元数据行：书名/作者/链接等前缀、纯日期、日期+发表动词、纯 URL
-
-    注意**不包含图片行**——在简介结构里图片属于简介内容，要保留给前端渲染。
-    """
-    t = _clean_line(t)
-    if not t:
-        return False
-    # 2026-12-02 空格容忍：像「简介 ：【FUNY图文】…」这种词和冒号间插了半角空格的
-    # 元数据行，按去掉空格后的版本比对前缀（原始 t 仍用于其他判定）
-    t_compact = t.replace(' ', '')
-    for p in _META_PREFIXES:
-        if t_compact.startswith(p):
-            return True
-    if _PURE_DATE_RE.match(t):
-        return True
-    if _ANY_DATE_RE.search(t) and any(k in t for k in _PUBLISH_WORDS):
-        return True
-    if t.startswith('http://') or t.startswith('https://'):
-        return True
-    return False
-
-
-def is_chapter_line(t):
-    """该行是否是章节标题（三级标题任一命中）"""
-    t = _clean_line(t)
-    if not t:
-        return False
-    return bool(LEVEL1_PATTERN.match(t) or
-                LEVEL2_PATTERN.match(t) or
-                is_level3(t))
-
-
-# LEVEL2_PATTERN 里的「正文/番外/后记/尾声」是裸词 + 尾部 .*$，
-# 于是「正文第一行，这是小说开头的内容。」这种正常正文也会被判定成章节标题。
-# 章节扫描沿用原正则（改动会影响目录结构），但简介/预览的边界判定必须更严格，
-# 否则正文第一行被当标题跳过，预览会凭空少一段。
-_BARE_CH_TITLES = _BARE_CHAPTER_WORDS   # 派生自顶部唯一定义处，别在这里另起一份
-# 句读符号：真正的标题不会带这些（「正文 第一章」「番外篇：xxx」都不带句子标点）
-_SENTENCE_PUNCT_RE = re.compile(r'[，。！？；、,\.!\?;]')
-# 句子收尾标记：「。」「；」出现即说明这是整句话，不是标题。
-# 逗号/感叹号/问号不进这个集合——「引子：爱恨，一线之间」是合格标题。
-_TITLE_BREAK_RE = re.compile(r'[。；;]')
-
-
-def is_chapter_line_strict(t):
-    """简介/预览专用的章节标题判定：避免裸词误判正文
-
-    与 is_chapter_line 的区别：只在 LEVEL2 的裸词分支上收紧。
-    「第X章 / 上篇章」这类带序号的标题照旧；裸词（正文/番外/楔子…）则要求
-    该行确实像标题——要么整行就是这个裸词，要么是「正文 第一章」式的短标签，
-    不能是一句带句读的正文。
-    """
-    t = _clean_line(t)
-    if not t:
-        return False
-    if LEVEL1_PATTERN.match(t) or is_level3(t):
-        return True
-    if not LEVEL2_PATTERN.match(t):
-        return False
-    # 命中 LEVEL2：带序号的标题直接认定
-    if re.match(r'^\s*第(?:\d+|[〇零一二三四五六七八九十百千万]+)[篇章]', t):
-        return True
-    if re.match(r'^\s*[上下前后中终序][篇章]', t):
-        return True
-    # 裸词分支：不再整行一刀切拦标点——「引子：爱恨，一线之间」这种标题带逗号
-    # 太常见，一刀切会把标题判成正文，简介段就从这里一路吃到下一章去。
-    stripped = t.strip(' \t：:·、-—')
-    for word in _BARE_CH_TITLES:
-        if stripped == word:
-            return True
-        if stripped.startswith(word):
-            # 「楔子：老婆的出轨使我发现自己的淫妻癖」——冒号本身就是「这是标题」的强信号，
-            # 冒号后的标题正文可以长一些（实测真标题 17 字）。
-            # 没有冒号的「正文 第一章」式短标签仍按 8 字收紧，
-            # 避免把「正文部分是…」这类正文句子吃成标题。
-            had_colon = bool(re.match(rf'^{re.escape(word)}\s*[：:]', stripped))
-            rest = stripped[len(word):].strip(' \t：:·、-—')
-            if not rest:
-                return True
-            if had_colon:
-                if len(rest) > 30 or _TITLE_BREAK_RE.search(rest):
-                    return False
-                # 结尾挂着逗号/顿号，多半是正文断行而不是标题
-                if re.search(r'[，、,]$', rest):
-                    return False
-                return True
-            if _SENTENCE_PUNCT_RE.search(rest):
-                return False
-            return len(rest) <= 8
-    return False
 
 
 # ---------- 分章排版检查（体检用）----------
@@ -2734,31 +2600,6 @@ def detect_chapter_missing(content):
     }
 
 
-def is_separator_line(t):
-    """纯符号装饰行（分隔线）"""
-    return bool(_SEPARATOR_RE.match(_clean_line(t)))
-
-
-def is_image_line(t):
-    """整行是否只是一张图片：外链图片 / 本地图片路径 / [img:…] 表情标记"""
-    t = _clean_line(t)
-    if not t:
-        return False
-    # [img:…] 表情 / 图片标记
-    if _IMG_MARK_RE.search(t):
-        return True
-    # 外链图片：「封面：https://…」「封面https://…」等带标签写法。
-    # 只允许「封面/配图/插图/图片」这类图片标签做前缀——
-    # 否则「链接：https://…」「作者博客：https://…」也会被误判成图片行。
-    if re.match(r'^(?:封面图|封面|配图|插图|图片)?\s*[：:]?\s*(https?://\S+)$', t):
-        return True
-    # 本地图片路径：images/a.jpg、./图/01.png、D:\pics\a.jpg
-    if re.match(r'^(?:[A-Za-z]:[\\/]|[./\\])?[^\s:*?"<>|]+\.'
-                r'(?:jpe?g|png|gif|webp|bmp|svg)$', t, re.IGNORECASE):
-        return True
-    return False
-
-
 # ==================== 作品指纹（work_id）====================
 # 用于识别「同一本书换了文件名」，与文件名无关。
 #
@@ -2835,262 +2676,6 @@ def compute_work_id(file_path, _use_cache=True, text=None):
 
     return work_id
 
-
-def extract_preview_clean(lines, max_lines=6, max_chars=300):
-    """取正文开头作为预览。"""
-    # 1. 跳过开头的元数据行；顺带收集封面/配图行，正文为空时兜底显示
-    start = 0
-    cover_lines = []
-    for i in range(min(len(lines), 80)):
-        t = _clean_line(lines[i])
-        if not t:
-            continue
-        if is_image_line(t):
-            cover_lines.append(t)
-            start = i + 1
-            continue
-        if is_meta_line(t):
-            start = i + 1
-            continue
-        if is_chapter_line_strict(t):
-            start = i + 1  # 跳过章节标题本身
-            break
-        if len(t) > 3:
-            start = i
-            break
-
-    # 2. 从 start 开始收集正文
-    collected = []
-    total_chars = 0
-
-    for i in range(start, len(lines)):
-        t = _clean_line(lines[i])
-
-        if not t:
-            if collected:
-                break
-            continue
-
-        if is_meta_line(t):
-            continue
-        if is_separator_line(t):
-            continue
-        if len(t) <= 1:
-            continue
-
-        collected.append(t)
-        total_chars += len(t)
-
-        if len(collected) >= max_lines or total_chars >= max_chars:
-            break
-
-    if not collected:
-        # 没有正文可预览，但有封面/配图 → 返回封面块（前端会渲染成 <img>）
-        if cover_lines:
-            return '\n'.join(cover_lines)
-        return None
-
-    preview = '\n'.join(collected)
-    if len(preview) > max_chars:
-        preview = preview[:max_chars].rstrip() + '……'
-
-    return preview
-
-
-# ==================== 简介提取函数 =====================
-# 这些 txt 的结构很简单，简介就是「元数据结束 → 第一个章节标题」之间那一段。
-# 所以这里不做任何「这是不是配图小标题」的猜测，只做三件事：
-#   1. 定位简介段的起止
-#   2. 认出其中的图片行（外链图片 / 本地图片 / [img:…] 表情），原样保留，
-#      由前端 convertImageLinks() 渲染成 <img>
-#   3. 其余行原样当文字保留
-# 这样「作者配图」「摄影师配图」或任何别的写法，都只是简介里的一行普通文字，
-# 不需要维护任何关键字表。
-_INTRO_MARKERS = (
-    '简介', '内容简介', '作品简介', '故事简介', '小说简介',
-    '写在前面', '文案', '介绍', '故事介绍', '题记',
-    '作者言', '作者语', '作者的话', '自序', '作者注', '作者按', '说明',
-    '书籍简介', '本书简介', '文章简介',
-)
-
-
-# 简介段的字数上限：超过就整段判成正文（见 extract_intro_clean）。
-# 体检项 check_intro_extraction 也引用它，两边口径才不会各写一个 3000。
-_INTRO_MAX_CHARS = 3000
-
-
-def _match_intro_marker(t):
-    """返回 (是否是简介标记, 冒号后的内容)
-
-    2026-12-02 容忍半角/全角空格插在词和冒号之间（如「简介 ：【FUNY图文】…」），
-    之前严格前缀匹配导致这类简介定位失败、整段丢失成正文预览。
-    """
-    t = _clean_line(t)
-    for m in _INTRO_MARKERS:
-        mt = re.match(rf'^{re.escape(m)}\s*[：:]\s*(.*)$', t)
-        if mt:
-            return True, mt.group(1).strip()
-    return False, ''
-
-
-def extract_intro_clean(lines):
-    """从正文行里提取简介；没有则返回 '无简介'"""
-    if not lines:
-        return '无简介'
-
-    # ========== 1. 定位简介段 ==========
-    # 起点：跳过开头的元数据行；有「简介：」则从它下一行开始。
-    start = 0
-    intro_marker_content = ''
-    for i in range(min(len(lines), 50)):
-        t = _clean_line(lines[i])
-        if not t:
-            continue
-        is_marker, content = _match_intro_marker(t)
-        if is_marker:
-            intro_marker_content = content
-            start = i + 1
-            break
-        if is_meta_line(t):
-            start = i + 1
-            continue
-        # 章节标题或第一条普通正文 → 简介段从这里开始
-        start = i
-        break
-
-    # 终点：第一个章节标题行（找不到就到文件末尾）
-    end = len(lines)
-    for i in range(start, len(lines)):
-        if is_chapter_line_strict(_clean_line(lines[i])):
-            end = i
-            break
-
-    # ========== 2. 逐行收集 ==========
-    # 空行保留（用于分段），图片行保留（前端渲染成图片），其余文字原样保留。
-    collected = []
-    total_chars = 0
-
-    for line in lines[start:end]:
-        t = _clean_line(line)
-
-        if not t:
-            if collected:
-                collected.append('')
-            continue
-
-        # 图片行：原样保留，交给前端渲染
-        if is_image_line(t):
-            collected.append(t)
-            continue
-
-        # 纯符号分隔行
-        if is_separator_line(t):
-            continue
-
-        # 其他元数据行（书名/作者/链接等）不属于简介
-        if is_meta_line(t):
-            continue
-
-        total_chars += len(t)
-        if total_chars > _INTRO_MAX_CHARS:
-            # 这一段太长，说明其实是正文而非简介
-            return '无简介'
-
-        collected.append(t)
-
-    # 去掉首尾空行
-    while collected and not collected[0]:
-        collected.pop(0)
-    while collected and not collected[-1]:
-        collected.pop()
-
-    intro = '\n'.join(collected).strip()
-
-    # 「简介：内容」写在冒号后面的写法
-    if intro_marker_content:
-        intro = f"{intro_marker_content}\n{intro}".strip() if intro else intro_marker_content
-
-    return intro if intro else '无简介'
-
-
-# 与 extract_intro_clean / _META_PREFIXES 同义的图片行判定（本地图片、外链、
-# [img:…] 标记）。「简介里只有图、没有文字」的书，提取结果里的文字只剩这些
-# 标记 —— is_valid_intro 检查前必须先剔除，否则整段简介被判无效、丢成「无简介」。
-_INTRO_IMAGE_LINE_RE = re.compile(
-    r'^(?:'
-    r'\[\s*img\s*[:：]?[^\]]*\]'                     # [img:01 caption=封面]
-    r'|(?:封面图|封面|配图|插图|图片)?\s*[：:]?\s*https?://\S+'   # 封面：https://…
-    r'|(?:[A-Za-z]:[\\/]|[./\\])?[^\s:*?"<>|]+\.(?:jpe?g|png|gif|webp|bmp|svg)'  # 本地路径
-    r')$',
-    re.IGNORECASE,
-)
-
-
-def intro_text_part(intro):
-    """去掉简介里的图片行，只留文字部分（用于有效性校验）
-
-    正文/阅读页会把图片行原样渲染成 <img>，所以图片行必须留在简介里；
-    但它们不是文字，不能参与「过短 / 无标点」这类文字质量校验。
-    """
-    if not intro or intro == '无简介':
-        return ''
-    kept = [
-        ln for ln in re.split(r'\r?\n', intro)
-        if ln.strip() and not _INTRO_IMAGE_LINE_RE.match(_clean_line(ln))
-    ]
-    return '\n'.join(kept).strip()
-
-
-def is_valid_intro(intro):
-    """简介有效性校验：排除元数据误截、过短、无标点的内容
-
-    ⚠️ 只看文字部分（intro_text_part）：以 [img:…] 开头的图文小说，正文全是
-    「一句简述 + 多张配图」，旧逻辑拿标记行当文字算「无标点」，
-    于是简介被判无效、详情页只剩预览，图片标记一并丢失。
-
-    2026-12-02 两条放宽：
-    1. 显式标记的简介直接信任——作者写了「简介：」「文案：」等标记的内容，
-       不该再被「无标点」启发式毙掉（如「【FUNY图文】MIDA-749 口是心非的下属…九野ひなの」
-       整句无标点，被降级成正文预览）。
-    2. 【…】宣传标签算有效标点——推广式简介常是「【标签】剧名 演员」结构。
-    """
-    if not intro or intro == '无简介':
-        return False
-    if any(kw in intro for kw in ['书名：', '作者：', '标签：', '链接：']):
-        return False
-    text = intro_text_part(intro)
-    if not text:
-        # 纯图片简介（只有 [img:…] / 图片链接），没有正文可预览时也要能显示
-        return True
-    # 显式简介标记：作者亲口说的「这是简介」，信任
-    if re.search(r'(^|\n)\s*(?:简介|内容简介|作品简介|文案|介绍|说明)\s*[：:]', text):
-        return True
-    # 2026-12-21 单句简介常只用省略号断句（「……妈妈是坏女人……对不起你……」），
-    # 省略号也算标点，不能因为没有 ，。！？；：、 就降级成正文预览
-    if len(text) > 10 and bool(re.search(r'[，。！？；：、…⋯]|【[^】]+】', text)):
-        return True
-    # 整段无任何标点的图文/推广式简介：够长仍当简介（书名/作者等元数据上面已拦过）
-    return len(text) >= 20
-
-
-def _intro_section_start(lines):
-    """返回简介段起始行号（0-based）；与 extract_intro_clean 的起点判定保持一致。
-
-    用于「全文阅读」虚拟章节定位：跳过文件头元数据，避免从书名/作者行开始读。
-    """
-    if not lines:
-        return 0
-    for i in range(min(len(lines), 50)):
-        t = _clean_line(lines[i])
-        if not t:
-            continue
-        is_marker, _ = _match_intro_marker(t)
-        if is_marker:
-            return i + 1
-        if is_meta_line(t):
-            continue
-        return i
-    return 0
 
 # ==================== 快速解析文件头部获取元数据 =====================
 def parse_file_content_fast(file_path):
