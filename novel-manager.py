@@ -2609,9 +2609,9 @@ def parse_file_content_fast(file_path):
         cached_hash, cached_result = tag_parse_cache[file_path]
         if cached_hash == current_hash:
             return cached_result
-    
+
     header = read_file_header(file_path, max_size=65536)
-    
+
     if not header:
         result = {
             'title': '解析失败',
@@ -2626,48 +2626,48 @@ def parse_file_content_fast(file_path):
         }
         tag_parse_cache[file_path] = (current_hash, result)
         return result
-    
+
     lines = re.split(r'\r?\n|\r', header)
-    
+
     title = strip_txt_ext(os.path.basename(file_path))
     author = "未知作者"
     site = "未知网站"
     link = ""
     publish_date = "未知"
     tags_from_meta = []
-    
+
     meta_keywords = [
         '书名：', '作者：', '链接：', '标签：', '内容简介：', '说明：',
-        # 封面/配图行也是元数据。漏了它，封面行会走 else 分支把元数据块判成结束
-        # （含冒号 → meta_ended=True），写在它后面的「2026-01-02首发于：xxx」
-        # 整行读不到，站点与日期全变成「未知」。与 Docker 版 510268a 同修。
+        # 封面/配图行也是元数据。漏了它，这一行会走 else 分支把元数据块判成结束
+        # （它含冒号 → meta_ended=True），于是写在它后面的「2026-01-02首发于：xxx」
+        # 整行读不到，站点与日期全变成「未知」。
         '封面：', '封面:', '封面图：', '封面图:', '配图：', '配图:',
         '插图：', '插图:', '图片：', '图片:',
         '首发于：', '首发于', '发布于：', '发布于', '发表于：', '发表于',
         '发布：', '发布', '首发：', '首发', '发表：', '转发：', '独发于', '转发于'
     ]
-    
+
     found_meta = False
     meta_ended = False
-    
+
     for line in lines[:30]:
         line = line.replace('\ufeff', '').strip()
         if not line:
             if found_meta:
                 meta_ended = True
             continue
-        
+
         if meta_ended:
             break
-        
+
         is_meta_line = any(line.startswith(kw) for kw in meta_keywords)
-        
+
         date_match = re.search(r'(\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[日]?)', line)
         publish_keywords = ['首发于', '发布于', '发表于', '发布', '首发', '发表', '转发', '独发']
         has_date_and_publish = date_match and any(kw in line for kw in publish_keywords)
         is_date_only = re.match(r'^\s*\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[日]?\s*$', line)
         is_meta_line = is_meta_line or has_date_and_publish or is_date_only
-        
+
         if line.startswith('链接：') or line.startswith('链接:'):
             found_meta = True
             link = line[3:].strip()
@@ -2676,17 +2676,17 @@ def parse_file_content_fast(file_path):
                 if link_match:
                     link = link_match.group(1)
             continue
-        
+
         if line.startswith('标签：'):
             found_meta = True
             tag_raw = line[3:].strip()
             tags_list = re.split(r'[ /＃#，,、；;|、\s]+', tag_raw)
             tags_from_meta = [t.strip() for t in tags_list if t.strip()]
             continue
-        
+
         if is_meta_line:
             found_meta = True
-            
+
             if line.startswith('书名：') and title == strip_txt_ext(os.path.basename(file_path)):
                 title = line[3:].strip()
             elif line.startswith('作者：'):
@@ -2699,7 +2699,7 @@ def parse_file_content_fast(file_path):
                     author = normalize_name(author_raw, 'author')
             else:
                 publish_keywords = ['首发于：', '首发于', '发布于：', '发布于', '发表于：', '发表于', '发布：', '发布', '首发：', '首发', '发表：', '转发：', '独发于', '转发于']
-                
+
                 found_site = False
                 for keyword in publish_keywords:
                     pos = line.find(keyword)
@@ -2712,7 +2712,7 @@ def parse_file_content_fast(file_path):
                                 if not re.search(r'第[0-9零一二三四五六七八九十百千万]+[篇部章节回目]', after_keyword):
                                     site = normalize_name(after_keyword, 'site')
                                     found_site = True
-                        
+
                         if publish_date == '未知':
                             date_match = re.search(r'(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})[日]?', line)
                             if date_match:
@@ -2720,7 +2720,7 @@ def parse_file_content_fast(file_path):
                                 month = month.zfill(2)
                                 day = day.zfill(2)
                                 publish_date = f"{year}-{month}-{day}"
-                        
+
                         if found_site and publish_date != '未知':
                             break
         else:
@@ -2734,7 +2734,7 @@ def parse_file_content_fast(file_path):
                     continue
                 if len(line_clean) > 15 or re.search(r'[，。！？；：、]', line_clean):
                     meta_ended = True
-    
+
     file_size = os.path.getsize(file_path)
     estimated_words = file_size // 2
 
@@ -2751,16 +2751,17 @@ def parse_file_content_fast(file_path):
             title_count += 1
             if title_count >= 200:
                 break
-    
+
     titles_text = ' '.join(chapter_titles)
     body_text_lower = header[:30000].lower()
     combined_text_lower = titles_text + ' ' + body_text_lower
 
-    # 简介 / 预览：与 parse_novel_details 走同一套提取函数，避免两条路径给出不同结果
+    # 简介：与 parse_novel_details 走同一套提取函数，避免两条路径给出不同结果
     intro = extract_intro_clean(lines)
     # 「简介」单独作为标签打分的信号源：以前和正文共用 header[:30000]，
     # 等于正文命中双计分，权重分层名存实亡。取不到简介就留空、不参与打分。
     intro_text = '' if intro in ('无简介', '') else intro.lower()
+    filename_text_lower = (os.path.basename(file_path) + ' ' + title).lower()
 
     tags_set = set()
     # 记录每个标签的来源，供 score_tags 计算权重
@@ -2768,7 +2769,7 @@ def parse_file_content_fast(file_path):
         'meta': set(),
         'status': set(),
         'derived': set(),
-        'filename': (os.path.basename(file_path) + ' ' + title).lower(),
+        'filename': filename_text_lower,
         'chapter': titles_text,
         'intro': intro_text,
         'body': body_text_lower,
@@ -2786,9 +2787,13 @@ def parse_file_content_fast(file_path):
                        + ' ' + tag_sources['intro']).lower()
         body_len = len(body_text_lower)
         for original_keyword, keyword_lower in zip(TAG_KEYWORDS, TAG_KEYWORDS_LOWER):
-            # ⚠️ 配图/视频/音频 是文件系统存在性标记，由下方 scan_media_types
-            # 按配图目录实际内容生成，不能参与正文关键词匹配 ——
-            # 小说里写到「视频」二字太常见，否则会把大量纯文字小说误标成「视频」。
+            # ⚠️ 配图/视频/音频 是「文件系统存在性标记」，必须由磁盘检测决定，
+            # 不能参与正文关键词匹配。
+            # 曾经的 bug：这三个词在 TAG_KEYWORDS 里，而这里匹配的是正文前
+            # 30000 字符 —— 小说里只要写到「视频」二字（极常见），就会被自动
+            # 打上「视频」标签。实测磁盘上 656 个配图目录、0 个含视频/音频，
+            # 缓存里却有 1976 本标「视频」、65 本标「音频」，全是这么来的。
+            # 真正的媒体标签在下方 scan_media_types 里按目录内容生成。
             if keyword_lower in MEDIA_TAG_NAMES:
                 continue
             if not keyword_lower:
@@ -2804,7 +2809,7 @@ def parse_file_content_fast(file_path):
                                         min_count, min_per_10k, body_len)
             if hit:
                 tags_set.add(nc.normalize_tag(original_keyword, TAG_ALIAS_TO_MAIN))
-    
+
     # ===== 在 parse_file_content_fast 中 =====
 
     filename = os.path.basename(file_path)
@@ -2812,11 +2817,12 @@ def parse_file_content_fast(file_path):
         tags_set.add('完结')
         tag_sources['status'].add('完结')
 
-    # ===== 检测配图文件夹中的媒体文件（复用 get_image_folder_for_novel，支持 _images 和 _配图）=====
+    # ===== 检测配图文件夹中的媒体文件（递归，支持 _images / _配图）=====
     media_folder = get_image_folder_for_novel(filename)
 
     if media_folder:
-        # 递归扫描 + 统一扩展名，避免子目录遗漏与大小写/格式漂移
+        # scan_media_types 会递归子目录、跳过隐藏/垃圾文件、用统一扩展名集合判定。
+        # 旧实现只看第一层 os.listdir，配图按章节分子目录时会整批漏掉。
         media_types = scan_media_types(media_folder)
 
         if media_types['image']:
@@ -2828,9 +2834,9 @@ def parse_file_content_fast(file_path):
         if media_types['audio']:
             tags_set.add('音频')
             tag_sources['status'].add('音频')
-        
+
     tags = list(tags_set)
-    
+
     if tags:
         if CONFIG.get('enable_derived_tags', True):
             direct_hits = set(tags)
@@ -2839,22 +2845,23 @@ def parse_file_content_fast(file_path):
             tag_sources['derived'] = {t for t in derived if t not in direct_hits}
             tags = derived
         tags = nc.clean_tags(tags, TAG_ALIAS_TO_MAIN)
-        # 按权重排序：最相关的排前面，首页/卡片只展示前 3 个（max_tags_display）。
-        # 同时解决 set 顺序受哈希随机化影响、每次重启顺序都可能变的问题（2026-11-08）。
+        # 按权重排序：最相关的标签排前面，前 3 个（首页/卡片展示位）才有意义。
+        # 同时解决了 set 顺序受哈希随机化影响、每次重启顺序都变的问题。
         tags = nc.score_tags(tags, tag_sources)
 
     # 预览无条件提取：即使有简介也留一份正文开头，
     # 前端在卡片上展示时更丰富，且两边缓存字段才能对齐。
     preview = extract_preview_clean(lines)
-    
+
     # 「封面：https://…」声明行：补封面工具写在「作者：」的下一行。
     # 这一行属于元数据、不进简介段，所以不能靠 intro/preview 去找，
-    # 必须单独扫一遍文件头（与 Docker 版 parse_file_content_fast 同款）。
-    # 正则内联：COVER_URL_RE 定义在本文件后半段，这里引用会 NameError。
+    # 必须单独扫一遍文件头（两版 parse_file_content_fast 同款）。
+    # 用宽泛的 https?:// 匹配：封面链接可能不带图片扩展名（如 …?id=123），
+    # 要求扩展名的专用正则会漏掉这类封面。
     cover_url = ''
     for _line in lines[:200]:
         _t = _line.strip(' \t\r\n\u3000')
-        if not _t.startswith('封面'):
+        if not _t or not _t.startswith('封面'):
             continue
         _m = re.search(r'https?://\S+', _t)
         if _m:
@@ -2875,7 +2882,7 @@ def parse_file_content_fast(file_path):
         'preview': preview,   # 🔥 新增
         'cover_url': cover_url
     }
-    
+
     tag_parse_cache[file_path] = (current_hash, result)
     return result
 
