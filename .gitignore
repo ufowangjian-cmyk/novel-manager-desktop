@@ -4,9 +4,6 @@ data/*
 !data/.gitkeep
 # 表情映射是纯数据（表情名 → emoji），无隐私，放行以便新用户开箱可用
 !data/emoji_mapping.json
-# 关键词基准密度表：自动统计的统计数据（每个关键词在全书库的典型出现密度），
-# 无隐私，随代码分发 —— 新用户开箱即有正确的标签门槛，不需重新统计
-!data/tag_base_density.json
 
 # 日志
 *.log
