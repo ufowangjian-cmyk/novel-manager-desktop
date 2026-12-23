@@ -25,6 +25,7 @@ from novel_core import (
     _BARE_CHAPTER_ALT, _BARE_CHAPTER_WORDS, _clean_line, _META_PREFIXES,
     _IMG_MARK_RE, _SEPARATOR_RE, _PURE_DATE_RE, _ANY_DATE_RE, _PUBLISH_WORDS,
     is_level3, is_chapter_line, is_chapter_line_strict, is_meta_line,
+    is_multi_level_title, relax_multi_level_empty,
     is_separator_line, is_image_line,
     # 简介与预览
     _INTRO_MARKERS, _INTRO_MAX_CHARS, _INTRO_IMAGE_LINE_RE,
@@ -3126,6 +3127,10 @@ def mark_empty_chapters(all_chapters, lines):
         body = lines[start:max(start, end)] if end >= start else []
 
         has_body = any(_is_meaningful_body_line(line) for line in body)
+        # 多级标题挤在一行（「第一部：上海篇第二篇：师侄」）不算「只有标题没有正文」：
+        # 它不是纯分隔标题，标空会让目录里出现点不进去的死条目、还顶着「空」徽标
+        if not has_body and is_multi_level_title(chapter.get('text')):
+            has_body = True
         chapter['is_empty'] = not has_body
         if not has_body:
             empty_count += 1
@@ -3160,6 +3165,9 @@ def parse_novel_details(file_path, prefetched=None):
                     print("🗑️ 缓存缺少空章节标记，重新解析")
                     del chapter_cache[file_path]
                 else:
+                    # 旧缓存可能带着升级前的误判（「第一部：上海篇第二篇：师侄」
+                    # 这类多级标题挤一行被判成空章节），读出来先纠正一次
+                    relax_multi_level_empty(cached_info.get('all_chapters'))
                     return cached_info
         else:
             if file_path in chapter_cache:

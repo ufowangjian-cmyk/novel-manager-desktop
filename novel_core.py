@@ -168,6 +168,36 @@ def is_level3(line_clean):
     return bool(LEVEL3_PATTERN.match(line_clean) or BARE_LEVEL3_PATTERN.match(line_clean))
 
 
+# 一行里粘连了两级及以上章节标记（「第一部：上海篇第二篇：师侄」这种）：
+# 它按 LEVEL1 命中后，到下一个章节标题之间往往只剩空行，mark_empty_chapters
+# 会把整行判成「只有标题没有正文」。但它其实是卷 + 篇挤在一行，不是纯分隔标题，
+# 标空会让目录里出现点不进去的死条目，还顶着「空」徽标。
+#
+# 只认「第N+量词」这种强标记，不认裸的「上篇 / 后记 / 后传」：
+# 后者太容易撞上正常副标题（「第一卷：太后篇」里就含「后篇」二字），
+# 而真正挤在一行的复合标题几乎都是「第X部：…第Y篇：…」形态。
+_MULTI_LEVEL_HEAD_RE = re.compile(
+    r'第(?:\d+|[〇零一二三四五六七八九十百千万]+)[册集卷部篇章回节目]'
+)
+
+
+def is_multi_level_title(title):
+    """标题里出现两个及以上「第N章/篇/节/部」标记 → 多级标题挤在同一行"""
+    return len(_MULTI_LEVEL_HEAD_RE.findall(title or '')) >= 2
+
+
+def relax_multi_level_empty(chapters):
+    """把「多级标题挤一行」而被误标成 is_empty 的章节改回 False（幂等）。
+
+    判定规则升级前写进缓存 / SQLite 章节索引的 is_empty 不会自己重算；
+    读出来时过一遍这里即可立刻纠正，不必清缓存、也不必整库重扫。
+    """
+    for ch in chapters or []:
+        if ch.get('is_empty') and is_multi_level_title(ch.get('text')):
+            ch['is_empty'] = False
+    return chapters
+
+
 def _clean_line(s):
     """去掉首尾空白及零宽字符（简介/预览/元数据判定统一入口）"""
     return s.strip(' \t\r\n\u3000\u200b\ufeff')

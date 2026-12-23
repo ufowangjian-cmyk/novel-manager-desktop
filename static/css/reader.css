@@ -1593,6 +1593,31 @@ body.dark-mode .pretty-link:hover {
     background: var(--color-btn-hover);
 }
 
+/* 空章节（纯卷名/分隔标题）：不可点击，右侧挂「空」徽标 */
+.toc-item.is-empty {
+    cursor: default;
+    user-select: none;
+}
+
+.toc-item.is-empty:hover,
+.toc-item.is-empty:active {
+    background: transparent;
+}
+
+.toc-empty-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 6px;
+    font-size: 11px;
+    line-height: 1.5;
+    font-weight: 500;
+    border-radius: 10px;
+    background: var(--color-bg-secondary);
+    color: var(--color-text-tertiary);
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
 .toc-drawer-actions {
     display: flex;
     align-items: center;

@@ -270,12 +270,22 @@
             </div>
             <div class="toc-drawer-body" id="tocDrawerBody">
                 {% for chapter in all_chapters %}
+                {% if chapter.is_empty %}
+                {# 纯分隔标题（卷名/空行小节）：没有正文可读，不生成链接，避免目录里出现点不进去的死条目 #}
+                <span class="toc-item toc-level{{ chapter.level }} is-empty"
+                    data-line="{{ chapter.line_number }}"
+                    data-text="{{ chapter.text }}"
+                    data-empty="1"
+                    title="本章为空白章节，暂无正文"
+                    aria-disabled="true">{{ chapter.text }}<span class="toc-empty-badge">空</span></span>
+                {% else %}
                 <a href="{{ url_for('read_chapter', file_path=file_path, line_number=chapter.line_number, list_page=back_page, search=search_text, author=search_author, tag=search_tag, site=search_site) }}"
                     class="toc-item toc-level{{ chapter.level }}"
                     data-line="{{ chapter.line_number }}"
                     data-text="{{ chapter.text }}">
                     {{ chapter.text }}
                 </a>
+                {% endif %}
                 {% endfor %}
             </div>
         </aside>
