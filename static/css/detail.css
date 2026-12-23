@@ -197,6 +197,11 @@
     transform: translateX(3px);
 }
 
+/* 空章节（纯卷名/分隔标题）：仍可点击，只做视觉弱化 */
+.chapter-item.is-empty {
+    opacity: 0.55;
+}
+
 .chapter-level1 {
     background: var(--color-green-lighter);
     border-left-color: var(--color-green-border);

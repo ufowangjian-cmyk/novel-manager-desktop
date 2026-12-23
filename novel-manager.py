@@ -5068,21 +5068,13 @@ def read_chapter(file_path, line_number):
                 print("⚠️ 未找到匹配章节，使用第一个章节")
 
             if current_chapter:
-                # 上一章/下一章跳过空章节（只有标题没有正文），
-                # 避免阅读页的 ◀ ▶ 按钮把用户带到空白页。
-                # 找不到非空章节时退回相邻章节，保证按钮不会凭空消失。
+                # 上一章/下一章就是相邻章节，空章节（纯卷名/分隔标题）也照常经过：
+                # 翻到卷标题页时能看到卷名，读者才知道自己读到哪一卷，
+                # 不再跳过（跳过会让人以为「上一卷结束后又回到第一章」）。
                 if chapter_index > 0:
-                    prev_chapter = next(
-                        (c for c in reversed(all_chapters[:chapter_index])
-                         if not c.get('is_empty')),
-                        all_chapters[chapter_index - 1]
-                    )
+                    prev_chapter = all_chapters[chapter_index - 1]
                 if chapter_index < len(all_chapters) - 1:
-                    next_chapter = next(
-                        (c for c in all_chapters[chapter_index + 1:]
-                         if not c.get('is_empty')),
-                        all_chapters[chapter_index + 1]
-                    )
+                    next_chapter = all_chapters[chapter_index + 1]
                 line_number = current_chapter['line_number']
 
         if current_chapter:
@@ -5272,18 +5264,6 @@ def read_chapter(file_path, line_number):
             tag=search_tag, site=search_site
         )
 
-    # 翻页会跳过 is_empty 章节（"第二部"这类纯分隔标题）。
-    # 把被跳过的标题传给前端，自动续读跨章时插一行提示，避免悄无声息跳过。
-    skipped_empty_titles = []
-    if next_chapter is not None and all_chapters:
-        try:
-            n_idx = next(i for i, c in enumerate(all_chapters) if c is next_chapter)
-            start = max(0, chapter_index + 1)
-            skipped_empty_titles = [c.get('text', '') for c in all_chapters[start:n_idx]
-                                    if c.get('is_empty')]
-        except StopIteration:
-            pass
-
     return render_template('read_chapter.html',
         title=base_info['title'],
         author=base_info['author'],
@@ -5307,10 +5287,9 @@ def read_chapter(file_path, line_number):
         total_pages=total_pages,
         prev_page=prev_page,
         next_page=next_page,
-        # 无缝续读用：跨章进度上报与空章节跳过提示
+        # 无缝续读用：跨章进度上报
         chapter_index=chapter_index,
         total_chapters=len(all_chapters) if all_chapters else 0,
-        skipped_empty=skipped_empty_titles,
         # 无缝续读开关（全局 CONFIG，配置页与阅读页抽屉共用）
         auto_next_page=CONFIG.get('auto_next_page', True),
         auto_next_chapter=CONFIG.get('auto_next_chapter', False),

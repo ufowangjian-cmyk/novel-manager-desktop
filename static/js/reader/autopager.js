@@ -26,7 +26,7 @@
     var statusEl = null;
     var statusTimer = null;
     // 自维护"下一个目标"，不修改底栏 DOM（改底栏会和原始链接打架导致循环）
-    // {url, type, skipped}  type: 'page' | 'chapter' | null（到底）
+    // {url, type}  type: 'page' | 'chapter' | null（到底）
     var nextTarget = null;
     var exhausted = false;         // 已到全书末尾，停止一切加载
     // 位置映射：按 DOM 顺序，每段记录 {count, page, chapterIndex, totalChapters, totalPages}
@@ -42,7 +42,7 @@
     }
 
     // 从底栏 DOM 读出初始的"下一个目标"（只在 init 时用一次）
-    function readInitialTarget(initialSkipped) {
+    function readInitialTarget() {
         var page = null, chapter = null;
         var pageLinks = document.querySelectorAll('.bottom-bar a.chapter-switch-btn.page-nav');
         for (var i = 0; i < pageLinks.length; i++) {
@@ -52,8 +52,8 @@
         for (var j = 0; j < chLinks.length; j++) {
             if (isNext('下一章', chLinks[j])) { chapter = chLinks[j]; break; }
         }
-        if (page) return { url: page.getAttribute('href'), type: 'page', skipped: [] };
-        if (chapter) return { url: chapter.getAttribute('href'), type: 'chapter', skipped: initialSkipped || [] };
+        if (page) return { url: page.getAttribute('href'), type: 'page' };
+        if (chapter) return { url: chapter.getAttribute('href'), type: 'chapter' };
         return null;
     }
 
@@ -153,8 +153,6 @@
             chapterIndex: app.chapterIndex === '' ? null : parseInt(app.chapterIndex, 10),
             totalChapters: parseInt(app.totalChapters, 10) || 0,
             hasContent: app.hasContent !== 'false',
-            // 翻页链路会跳过 is_empty 章节，这里是当前页→下一章之间被跳过的标题
-            skippedEmpty: (app.skippedEmpty || '').split('|').filter(Boolean),
             nextHref: nextHref,
             nextChapterHref: nextChapterHref,
             indicator: indicator ? indicator.textContent : '',
@@ -166,10 +164,9 @@
     // 用新页解析出的链接推进 nextTarget（纯状态，不碰底栏 DOM）
     function advanceTarget(result) {
         if (result.nextHref && result.nextHref !== '#') {
-            nextTarget = { url: result.nextHref, type: 'page', skipped: [] };
+            nextTarget = { url: result.nextHref, type: 'page' };
         } else if (result.nextChapterHref && result.nextChapterHref !== '#') {
-            // 跨章目标带上被跳过的空章节标题，加载时插提示
-            nextTarget = { url: result.nextChapterHref, type: 'chapter', skipped: result.skippedEmpty };
+            nextTarget = { url: result.nextChapterHref, type: 'chapter' };
         } else {
             nextTarget = null;
             exhausted = true;   // 真到全书末尾，锁死不再加载
@@ -254,11 +251,6 @@
 
                 var content = document.getElementById('readingContent');
                 var addedLines = 0;
-                // 跨章提示信息先记下，postProcess 之后再插（位置与防抹逻辑见下）
-                var skipTipText = (nextTarget && nextTarget.type === 'chapter' &&
-                                   nextTarget.skipped && nextTarget.skipped.length)
-                    ? '── 跳过空章节 ' + nextTarget.skipped.map(function (s) { return '「' + s + '」'; }).join('') + ' ──'
-                    : null;
                 // 本次加载是否跨章（advanceTarget 会更新 nextTarget，故先记下）
                 var isChapterJump = !!(nextTarget && nextTarget.type === 'chapter');
 
@@ -288,14 +280,14 @@
                 if (indicator && result.indicator) indicator.textContent = result.indicator;
 
                 postProcess(result.nodes);
-                // 分隔装饰与提示行插在新段第一行之前（夹在上一章末尾与新章开头之间）
+                // 分隔装饰插在新段第一行之前（夹在上一章末尾与新章开头之间）
                 var lastSeg = segments[segments.length - 1];
                 var anchor = lastSeg && lastSeg.lines && lastSeg.lines[0];
                 function insertBeforeAnchor(el) {
                     if (anchor && anchor.parentNode === content) content.insertBefore(el, anchor);
                     else content.appendChild(el);   // 兜底
                 }
-                // 跨章分隔装饰：让章节切换有明显的视觉断点（在空章节提示之上）
+                // 跨章分隔装饰：让章节切换有明显的视觉断点
                 if (isChapterJump) {
                     var divider = document.createElement('div');
                     divider.className = 'autoload-chapter-divider';
@@ -303,12 +295,6 @@
                         '<span class="acd-mark" aria-hidden="true">❖</span>' +
                         '<span class="acd-line"></span>';
                     insertBeforeAnchor(divider);
-                }
-                if (skipTipText) {
-                    var tip = document.createElement('div');
-                    tip.className = 'autoload-chapter-blank';
-                    tip.textContent = skipTipText;
-                    insertBeforeAnchor(tip);
                 }
                 hideStatus();
             })
@@ -387,8 +373,7 @@
         });
         rebuildLineRefs();
         reportCurrentPage.lastSig = null;
-        var initialSkipped = (app.skippedEmpty || '').split('|').filter(Boolean);
-        nextTarget = readInitialTarget(initialSkipped);
+        nextTarget = readInitialTarget();
         exhausted = !nextTarget;
         window.addEventListener('scroll', onScroll, { passive: true });
     }

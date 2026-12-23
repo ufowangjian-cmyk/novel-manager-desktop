@@ -150,24 +150,18 @@
             {% if all_chapters %}
             {% set empty_count = all_chapters | selectattr('is_empty') | list | length %}
             <div class="stats">
-                <span>📊 共 {{ all_chapters|length }} 个章节{% if empty_count %}（{{ empty_count }} 个空白章节，灰色不可点击）{% endif %}</span>
+                <span>📊 共 {{ all_chapters|length }} 个章节{% if empty_count %}（{{ empty_count }} 个无正文）{% endif %}</span>
                 <span>📌 一级: {{ chapters_level1|length }}</span>
                 <span>📋 二级: {{ chapters_level2|length }}</span>
                 <span>📄 三级: {{ chapters_level3|length }}</span>
             </div>
 
             <div class="chapters-tree" id="chaptersTree">
-                {# 空章节（仅标题、无正文）在目录里显示但灰度不可点击，与 Docker 版一致；
-                    点进去是空白页，所以不该可点。阅读页 ◀▶ 仍会跳过它（路过空白章节）。 #}
+                {# 空章节（纯卷名/分隔标题）也给链接：点进去能看到卷名，翻页时才知道走到哪一卷。
+                   只用 is-empty 做视觉弱化，不再摘掉入口。 #}
                 {% for chapter in all_chapters %}
-                {% if chapter.get('is_empty') %}
-                <span class="chapter-item chapter-level{{ chapter.level }}" style="opacity:0.5;cursor:not-allowed;" title="空白章节（仅标题，无正文）">
-                    <span class="chapter-title">{{ chapter.text }}</span>
-                    <span class="chapter-line">第{{ chapter.line_number }}行 · 空白</span>
-                </span>
-                {% else %}
                 <a href="{{ url_for('read_chapter', file_path=file_path, line_number=chapter.line_number, list_page=back_page, search=search_text, author=search_author, tag=search_tag, site=search_site, sort=sort_by, order=sort_order) }}"
-                    class="chapter-item chapter-level{{ chapter.level }}">
+                    class="chapter-item chapter-level{{ chapter.level }}{% if chapter.get('is_empty') %} is-empty{% endif %}">
                     <span class="chapter-title">{{ chapter.text }}</span>
                     {# 本章正文里有媒体标记就挂 emoji 徽章（与阅读页 reader-core.js 的判定一致） #}
                     {% if chapter.media %}
@@ -177,9 +171,8 @@
                         {% if 'a' in chapter.media %}<span class="chapter-media-badge" title="本章含音频">🎵</span>{% endif %}
                     </span>
                     {% endif %}
-                    <span class="chapter-line">第{{ chapter.line_number }}行</span>
+                    <span class="chapter-line">{% if chapter.get('is_empty') %}无正文{% else %}第{{ chapter.line_number }}行{% endif %}</span>
                 </a>
-                {% endif %}
                 {% endfor %}
             </div>
             {% else %}

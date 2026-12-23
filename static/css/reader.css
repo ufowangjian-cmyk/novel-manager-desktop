@@ -2760,14 +2760,6 @@ body.dark-mode .pretty-link:hover {
 .autoload-status[hidden] {
   display: none;
 }
-.autoload-chapter-blank {
-  text-align: center;
-  /* 继承正文颜色 + 低透明度：主题变量在浅色主题下可能近白，白底白字会隐形 */
-  opacity: 0.55;
-  font-size: 0.85em;
-  letter-spacing: 0.15em;
-  margin: 1.6em 0;
-}
 
 /* ===== 无缝续读：跨章分隔装饰（2026-12-10）===== */
 /* 线—❖—线，配色与正文分隔线一致；无背景色块，深浅主题都无色差 */

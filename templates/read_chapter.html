@@ -10,7 +10,6 @@
       data-total-pages="{{ total_pages }}"
       data-chapter-index="{{ chapter_index if chapter_index is not none else '' }}"
       data-total-chapters="{{ total_chapters or 0 }}"
-      data-skipped-empty="{{ skipped_empty | join('|') }}"
       data-auto-next-page="{{ 'true' if auto_next_page else 'false' }}"
       data-auto-next-chapter="{{ 'true' if auto_next_chapter else 'false' }}"
       data-total-lines="{{ total_lines }}"
