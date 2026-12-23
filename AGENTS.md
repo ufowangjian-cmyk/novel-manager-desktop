@@ -21,6 +21,7 @@ Windows 桌面单机的本地小说管理器。Flask + **单文件主程序** + 
 | 要写 / 校对书的元数据 | `DEVELOPMENT.md` → 「TXT 元数据书写规范」（三条硬约束、全角冒号、封面来源；全量细则在 Docker 版同名章节） |
 | 改阅读页排版 | 不在本仓库。规则与 Docker 版同源，见 Docker 版仓库 `DEVELOPMENT.md` 的「阅读页渲染」一节 |
 | 被要求部署 | `DEVELOPMENT.md` 末节「自动化部署（给 AI 助手）」 |
+| 动两版共用的规则（`novel_core.py`、词表、空章节口径），或确认某功能在两版怎么对齐 | `双版对照与改动指南.md` |
 
 **不要在本文件里重复上面已经讲过的内容。** 这里只记「读了文档仍然容易踩错」的部分。
 
@@ -67,7 +68,7 @@ Windows 桌面单机的本地小说管理器。Flask + **单文件主程序** + 
 
 ## 代码约定
 
-- **主程序是单文件、35 万字节。** 不要整体重写。先 `grep` 定位函数，读上下文再改。
+- **主程序是单文件、上万行。** 不要整体重写。先 `grep` 定位函数，读上下文再改。
 - 模板里的 `?v={{ css_version }}` 是**手写**的，本版没有 `url_for` 全局替换。别处的写法照抄过来会 404。
 - 列表状态（页码、`search` / `author` / `tag` / `site` 筛选、`sort` / `order`）必须一路透传。返回按钮统一用 Jinja 全局函数 `list_back_url()`，**不要在模板里手拼** `/?page=xx&search=yy`——会漏参数，中文和 `&` 不编码还会被截断。
 - 阅读页的引号括号高亮、跨行配对、正文缩进必须与 Docker 版保持一致。分岔就等于放弃「同一章在两版渲染结果可互相校验」这层能力。
@@ -114,9 +115,11 @@ Windows 桌面单机的本地小说管理器。Flask + **单文件主程序** + 
 - `/open_file_ajax` 的 `highlight=true`（TXT 体检，跑 `/mf` 只读高亮宏）与 `line=N`（章节检测，拼 EmEditor `/l N`）**互斥**：宏里 `SetActivePoint` 会覆盖 `/l` 的定位。两个都不传时行为与原来完全一致；`line` 仅在 `editor_path` 指向 EmEditor 时生效。
 - `detect_chapter_missing()` 的 `groups[].restarts` 记序号回退切段的前后两行，`gaps[].after_line` 记缺号**前一章**所在行（`line` 是后一章）。前端 `chapter_check.html` 的 `lineLink()` 把这些行号统一渲染成可点按钮。
 - 章节检测每次全量重跑、无缓存，新增字段重新检测即可见；改 `*.py` 需重启。
-- **无序号章节名（前传/外传/后传/楔子/番外…）只有一份定义**：`_BARE_CHAPTER_WORDS`（文件顶部）。
-  `LEVEL2_PATTERN`、`_BARE_CH_TITLES`、`_CH_HEAD_RES[2]`、`_CH_HEAD_CHARS` 全部从它派生，加词只改这一处。
-  唯一的手工副本是 `static/js/reader/reader-ui.js` 的 `level2Pattern`，必须同步改，否则阅读页目录和章节检测口径不一致。
+- **无序号章节名（前传/外传/后传/楔子/番外…）只有一份定义**：`novel_core._BARE_CHAPTER_WORDS`。
+  `LEVEL2_PATTERN`、`_BARE_CH_TITLES`、`_CH_HEAD_RES[2]`、`_CH_HEAD_CHARS` 全部从它派生，加词只改这一处
+  （改完两版 `novel_core.py` 必须重新字节一致，见 `双版对照与改动指南.md`）。
+  前端不再手抄词表：后端经 `bare_chapter_alt=` 注入 `window.NM_BARE_CHAPTER_ALT`，
+  `reader-ui.js` 用 `new RegExp()` 拼接，文件里的字面量只作兜底，不需要手工同步。
   历史坑：`_CH_HEAD_CHARS` 曾经手写漏了「外」，导致「外传 xxx」连候选都进不去、排版检测整类漏报（2026-11-20 修）。
 - 写请求有全局 CSRF 校验，`common.js` 顶部用 `window.fetch` 包装 merge `X-CSRF-Token`；在 `init.headers` 里设 `Content-Type` 不会把它冲掉。用 `test_client` 测 POST 时要自己塞 session token，否则 403。
 
