@@ -374,10 +374,15 @@
                 } catch (err) { }
 
                 let fullPath = normalizedPath;
-                if (!fullPath.includes('/') && !fullPath.includes('\\') && novelDir) {
+                // 相对路径（无盘符、不以斜杠开头）一律拼到书库根目录下。
+                // 纯文件名是常态；书放进子目录时 file_path 会变成 a/b.txt，
+                // 这里若只给纯文件名补前缀，dirPath 就成了相对路径，
+                // 后端 os.path.realpath 会解析到进程工作目录，配图永远找不到。
+                const isAbsolutePath = /^[A-Za-z]:[\\/]/.test(fullPath) || fullPath.startsWith('/');
+                if (novelDir && !isAbsolutePath) {
                     let cleanNovelDir = novelDir.replace(/\\/g, '/');
                     if (cleanNovelDir.endsWith('/')) cleanNovelDir = cleanNovelDir.slice(0, -1);
-                    fullPath = `${cleanNovelDir}/${decodedPath}`;
+                    fullPath = `${cleanNovelDir}/${normalizedPath}`;
                 }
                 fileName = fullPath.split('/').pop().replace(/\.(txt|TXT)$/, '');
                 dirPath = fullPath.substring(0, fullPath.lastIndexOf('/'));
