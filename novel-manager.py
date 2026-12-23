@@ -25,7 +25,7 @@ from novel_core import (
     _BARE_CHAPTER_ALT, _BARE_CHAPTER_WORDS, _clean_line, _META_PREFIXES,
     _IMG_MARK_RE, _SEPARATOR_RE, _PURE_DATE_RE, _ANY_DATE_RE, _PUBLISH_WORDS,
     is_level3, is_chapter_line, is_chapter_line_strict, is_meta_line,
-    is_multi_level_title, relax_multi_level_empty,
+    is_multi_level_title, relax_multi_level_empty, page_has_content,
     is_separator_line, is_image_line,
     # 简介与预览
     _INTRO_MARKERS, _INTRO_MAX_CHARS, _INTRO_IMAGE_LINE_RE,
@@ -5298,6 +5298,8 @@ def read_chapter(file_path, line_number):
         # 无序号章节词表（楔子/外传/番外…）：唯一来源 novel_core._BARE_CHAPTER_WORDS，
         # 注入给阅读页 JS 构造 level2 正则，避免前端手抄副本
         bare_chapter_alt=_BARE_CHAPTER_ALT,
+        # 本页是否有正文（排除标题行与纯符号分隔行）：无正文时模板渲染占位图
+        has_content=page_has_content(current_lines),
         current_chapter=current_chapter,
         prev_chapter=prev_chapter,
         next_chapter=next_chapter,

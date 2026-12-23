@@ -14,6 +14,7 @@
       data-auto-next-page="{{ 'true' if auto_next_page else 'false' }}"
       data-auto-next-chapter="{{ 'true' if auto_next_chapter else 'false' }}"
       data-total-lines="{{ total_lines }}"
+      data-has-content="{{ 'true' if has_content else 'false' }}"
       data-current-line="{{ current_chapter.line_number if current_chapter else 0 }}">
     <title>{{ title }} - {{ current_chapter.text if current_chapter else '阅读' }}</title>
     <link rel="icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
@@ -270,22 +271,15 @@
             </div>
             <div class="toc-drawer-body" id="tocDrawerBody">
                 {% for chapter in all_chapters %}
-                {% if chapter.is_empty %}
-                {# 纯分隔标题（卷名/空行小节）：没有正文可读，不生成链接，避免目录里出现点不进去的死条目 #}
-                <span class="toc-item toc-level{{ chapter.level }} is-empty"
-                    data-line="{{ chapter.line_number }}"
-                    data-text="{{ chapter.text }}"
-                    data-empty="1"
-                    title="本章为空白章节，暂无正文"
-                    aria-disabled="true">{{ chapter.text }}<span class="toc-empty-badge">空</span></span>
-                {% else %}
+                {# 空章节（纯卷名/分隔标题）没有正文，但保留链接：
+                   点进去能看到卷名，自动翻页时才知道自己走到哪一卷，
+                   隐藏掉会让人以为「后记之后又回到第一章」 #}
                 <a href="{{ url_for('read_chapter', file_path=file_path, line_number=chapter.line_number, list_page=back_page, search=search_text, author=search_author, tag=search_tag, site=search_site) }}"
-                    class="toc-item toc-level{{ chapter.level }}"
+                    class="toc-item toc-level{{ chapter.level }}{% if chapter.is_empty %} is-empty{% endif %}"
                     data-line="{{ chapter.line_number }}"
-                    data-text="{{ chapter.text }}">
-                    {{ chapter.text }}
+                    data-text="{{ chapter.text }}"{% if chapter.is_empty %} data-empty="1"{% endif %}>
+                    {{ chapter.text }}{% if chapter.is_empty %}<span class="toc-empty-badge">空</span>{% endif %}
                 </a>
-                {% endif %}
                 {% endfor %}
             </div>
         </aside>
@@ -539,6 +533,14 @@
             </div>
             {# 无缝续读：加载中 / 到底提示条（默认隐藏，由 autopager.js 控制）#}
             <div class="autoload-status" id="autoloadStatus" hidden></div>
+            {% if not has_content %}
+            {# 本页没有正文（整页都是卷名/分隔符）：给张随机背景图占位，别让读者对着一片空白 #}
+            <div class="blank-chapter">
+                <img src="{{ url_for('static', filename='images/header-bg-' + range(1, 51)|random|string + '.webp') }}"
+                    alt="暂无内容" loading="lazy">
+                <div class="blank-chapter-tip">本章节无正文内容</div>
+            </div>
+            {% endif %}
         </div>
 
         {# 相似书籍：只在全书最后一页出现，没有结果就不渲染 #}

@@ -198,6 +198,55 @@ def relax_multi_level_empty(chapters):
     return chapters
 
 
+# 阅读页「这一页有没有正文」判定：排除章节标题行与纯符号分隔行，
+# 整页都是标题/分隔符时前端显示占位图，而不是一篇空白。
+#
+# ⚠️ 这套判据**故意比 LEVEL1/2/3_PATTERN 宽松**，是原有行为的等价搬迁，不要为了「去重」合并：
+#   1) 标题判定用「以『第』开头 且 含 章/卷/篇/节/回/部/集」，而 LEVEL*_PATTERN 是严格正则，
+#      所以「楔子」「正文」「第3节 出发」在这里算正文，在正则里算标题；
+#   2) 分隔符只剔除符号、不剔除数字，纯数字行（页码残留）算正文，而 is_separator_line 把数字也算分隔符。
+#   两处差异会让约两成页面的结论相反，合并后大量正常页面会误显示「无正文」占位图。
+_PAGE_SEPARATOR_CHARS = ('*', '＊', '—', '－', '–', '─', '━', '▬', '■', '□', '≡', '█',
+                         '~', '～', '…', '·', '•', '。', '．', '・', '#', '/', '|', '+',
+                         '❖', '✧', '⋆', '✽', '❋', '⁂', '◆')
+_PAGE_TITLE_KEYWORDS = ('章', '卷', '篇', '节', '回', '部', '集')
+
+
+def page_has_content(lines):
+    """本页是否存在「真正的正文」（排除章节标题行与纯符号分隔行）
+
+    Args:
+        lines: 当前页的行列表（content_lines）
+
+    Returns:
+        bool: True 表示有正文，False 表示整页都是标题/分隔符/空行
+    """
+    if not lines:
+        return False
+
+    for line in lines:
+        trimmed = (line or '').strip()
+        if not trimmed:
+            continue
+
+        # 章节标题行：以「第」开头且含章节关键字
+        if trimmed.startswith('第') and any(k in trimmed for k in _PAGE_TITLE_KEYWORDS):
+            continue
+
+        # 纯符号分隔行：10 字以内且剔除符号后为空
+        if len(trimmed) <= 10:
+            chars = trimmed
+            for ch in _PAGE_SEPARATOR_CHARS:
+                chars = chars.replace(ch, '')
+            if not chars:
+                continue
+
+        # 只要有一行既不是标题也不是分隔符，就算有正文
+        return True
+
+    return False
+
+
 def _clean_line(s):
     """去掉首尾空白及零宽字符（简介/预览/元数据判定统一入口）"""
     return s.strip(' \t\r\n\u3000\u200b\ufeff')

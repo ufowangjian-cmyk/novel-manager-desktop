@@ -259,7 +259,6 @@
                                    nextTarget.skipped && nextTarget.skipped.length)
                     ? '── 跳过空章节 ' + nextTarget.skipped.map(function (s) { return '「' + s + '」'; }).join('') + ' ──'
                     : null;
-                var blankTipText = !result.hasContent ? '── 本章为分隔标题，无正文 ──' : null;
                 // 本次加载是否跨章（advanceTarget 会更新 nextTarget，故先记下）
                 var isChapterJump = !!(nextTarget && nextTarget.type === 'chapter');
 
@@ -305,10 +304,10 @@
                         '<span class="acd-line"></span>';
                     insertBeforeAnchor(divider);
                 }
-                if (skipTipText || blankTipText) {
+                if (skipTipText) {
                     var tip = document.createElement('div');
                     tip.className = 'autoload-chapter-blank';
-                    tip.textContent = skipTipText || blankTipText;
+                    tip.textContent = skipTipText;
                     insertBeforeAnchor(tip);
                 }
                 hideStatus();

@@ -683,6 +683,27 @@ body.dark-mode .separator[data-type="ellipsis"] {
   line-height: var(--reader-line-height, 1.8);
 }
 
+/* 无正文页（整页只有卷名/分隔符）：用一张随机背景图占位，别让人对着一片空白 */
+.blank-chapter {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.blank-chapter img {
+  max-width: 100%;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  opacity: 0.8;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.blank-chapter-tip {
+  margin-top: 16px;
+  color: #999;
+  font-size: 14px;
+}
+
 
 /* 6.4 朗读高亮 */
 .content-line.speech-highlight {
@@ -1593,15 +1614,10 @@ body.dark-mode .pretty-link:hover {
     background: var(--color-btn-hover);
 }
 
-/* 空章节（纯卷名/分隔标题）：不可点击，右侧挂「空」徽标 */
+/* 空章节（纯卷名/分隔标题）：仍可点击 —— 点进去能看到卷名，自动翻页时才知道走到哪一卷；
+   只做视觉弱化（文字变淡 + 右侧「空」徽标），不摘掉导航入口 */
 .toc-item.is-empty {
-    cursor: default;
-    user-select: none;
-}
-
-.toc-item.is-empty:hover,
-.toc-item.is-empty:active {
-    background: transparent;
+    color: var(--color-text-tertiary);
 }
 
 .toc-empty-badge {
