@@ -117,6 +117,83 @@
         }
     }
 
+    // ============================================
+    // 外部翻页脚本兜底（2026-12-25）
+    // 浏览器扩展（脚本猫 / 篡改猴）里的自动翻页脚本自己 fetch 下一页后，
+    // 把「原始 HTML」直接插进页面，不会走本页渲染链 ——
+    // 于是第二页起没有引号/括号高亮、没有表情图，容器外的行连字号/行高都拿不到。
+    // 这里用 MutationObserver 兜住「任何位置新增的 .content-line」，就地补跑转换链。
+    // 幂等：只碰没有 data-converted 的行，自己追加的段落已经标过，不会被重复处理。
+    // 注意：这里只补渲染，不管翻页；两套翻页同时开着仍可能重复追加同一页，
+    // 建议「页面自带分页内续读」和「脚本翻页」二选一。
+    // ============================================
+    var foreignScheduled = false;
+
+    function convertForeignLines() {
+        foreignScheduled = false;
+        var lines = document.querySelectorAll('.content-line:not([data-converted])');
+        if (lines.length === 0) return;
+
+        var ref = document.querySelector('.reading-content');
+        var refStyle = ref ? window.getComputedStyle(ref) : null;
+
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+
+            // 插在 .reading-content 之外的行继承不到字号/行高/首行缩进变量所在层，
+            // 按当前正文字号、行高补内联样式（不改结构、不搬节点）
+            if (refStyle && !line.closest('.reading-content')) {
+                line.style.fontSize = refStyle.fontSize;
+                line.style.lineHeight = refStyle.lineHeight;
+            }
+
+            // 分隔符行：无可转换文本，只补标记
+            if (line.hasAttribute('data-type')) {
+                line.dataset.converted = '1';
+                continue;
+            }
+
+            // 转换链与 reader-core.js 的 convertAllTextEmoji 完全同序
+            var html = line.innerHTML;
+            var before = html;
+            if (typeof convertLocalImages === 'function') html = convertLocalImages(html);
+            if (typeof convertLocalVideos === 'function') html = convertLocalVideos(html);
+            if (typeof convertLocalAudios === 'function') html = convertLocalAudios(html);
+            if (typeof convertImageLinks === 'function') html = convertImageLinks(html);
+            if (typeof convertTextEmoji === 'function') html = convertTextEmoji(html);
+            if (typeof highlightQuotesAndBrackets === 'function') html = highlightQuotesAndBrackets(html);
+            if (typeof convertEndingMark === 'function') html = convertEndingMark(html);
+
+            if (html !== before) line.innerHTML = html;
+            line.dataset.converted = '1';
+        }
+    }
+
+    // 新增节点里是否带 .content-line（本身是，或内部含）
+    function hasContentLine(nodes) {
+        for (var i = 0; i < nodes.length; i++) {
+            var n = nodes[i];
+            if (!n || n.nodeType !== 1) continue;
+            if (n.classList && n.classList.contains('content-line')) return true;
+            if (n.querySelector && n.querySelector('.content-line')) return true;
+        }
+        return false;
+    }
+
+    function initForeignObserver() {
+        if (!window.MutationObserver) return;
+        new MutationObserver(function (mutations) {
+            if (foreignScheduled) return;
+            for (var i = 0; i < mutations.length; i++) {
+                if (hasContentLine(mutations[i].addedNodes)) {
+                    foreignScheduled = true;
+                    setTimeout(convertForeignLines, 0);
+                    return;
+                }
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    }
+
     // 解析 HTML：正文节点 + 位置信息 + 底栏下一个链接
     function parsePage(html) {
         var doc;
@@ -376,6 +453,7 @@
         nextTarget = readInitialTarget();
         exhausted = !nextTarget;
         window.addEventListener('scroll', onScroll, { passive: true });
+        initForeignObserver();
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
