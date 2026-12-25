@@ -2,6 +2,100 @@
 // common.js - 通用功能模块
 // ============================================
 
+// ============================================
+// 内联图（.inline-image）加载完成 / 失败兜底
+// ============================================
+// 2026-12-25：此前 createImageWithFallback() 只生成了 .image-fallback-placeholder
+// 的结构和样式，没有任何代码在 error 时把它显示出来 —— 外链图挂了只剩一个
+// 100x50 的僵尸骨架，"查看原图"也点不到；同时阅读页的 .inline-image 从不加
+// .loaded，骨架动效一直挂在图片后面。
+// 这里用 document 捕获级委托统一处理（img 的 load/error 不冒泡，只有捕获阶段
+// 能在 document 上收到）。阅读页 / 详情页 / 首页都引本文件，一份覆盖三处。
+(function () {
+    'use strict';
+
+    var PLACEHOLDER_SVG = '/static/images/image-placeholder.svg';
+
+    function isInlineImage(el) {
+        return el && el.tagName === 'IMG' && el.classList &&
+            el.classList.contains('inline-image');
+    }
+
+    // 找（必要时补）图片对应的失败占位块。结构复用 reader-core.js 生成的那套：
+    // <div class="image-fallback-placeholder"><img class="fallback-image"><a class="fallback-link">
+    function fallbackBox(img) {
+        var wrap = img.parentNode;
+        var box = wrap && wrap.querySelector ?
+            wrap.querySelector('.image-fallback-placeholder') : null;
+        if (box) { return box; }
+
+        box = document.createElement('div');
+        box.className = 'image-fallback-placeholder';
+
+        var pic = document.createElement('img');
+        pic.className = 'fallback-image';
+        pic.src = PLACEHOLDER_SVG;
+        pic.alt = '图片加载失败';
+        box.appendChild(pic);
+
+        var url = img.getAttribute('data-fallback-url') || img.currentSrc || img.src || '';
+        if (url) {
+            var link = document.createElement('a');
+            link.className = 'fallback-link';
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = '查看原图';
+            box.appendChild(link);
+        }
+
+        (wrap || document.body).appendChild(box);
+        return box;
+    }
+
+    // kind: 'load' | 'error' | null（null = 按 img 当前状态判断）
+    function settle(img, kind) {
+        if (!isInlineImage(img)) { return; }
+        var state = img.getAttribute('data-nm-img');
+        if (state === 'ok' || state === 'fail') { return; }
+
+        var failed = (kind === 'error') ||
+            (kind === null && img.complete && img.naturalWidth === 0);
+
+        if (failed) {
+            img.setAttribute('data-nm-img', 'fail');
+            img.classList.add('loaded');    // 停掉骨架动效、放开 min-width/min-height
+            img.style.display = 'none';     // 让位给占位块
+            var box = fallbackBox(img);
+            if (box) { box.style.display = 'flex'; }
+        } else if (kind === 'load' || (img.complete && img.naturalWidth > 0)) {
+            img.setAttribute('data-nm-img', 'ok');
+            img.classList.add('loaded');
+        }
+    }
+
+    function onMediaEvent(e) {
+        settle(e.target, e.type === 'error' ? 'error' : 'load');
+    }
+
+    document.addEventListener('load', onMediaEvent, true);
+    document.addEventListener('error', onMediaEvent, true);
+
+    // 兜住「脚本执行前就已经加载完/失败完」的图（详情页服务端直出、缓存命中）
+    function sweep() {
+        var imgs = document.querySelectorAll('img.inline-image');
+        for (var i = 0; i < imgs.length; i++) { settle(imgs[i], null); }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', sweep);
+    } else {
+        sweep();
+    }
+    window.addEventListener('load', sweep);
+    setTimeout(sweep, 600);
+})();
+
 (function() {
     'use strict';
 
