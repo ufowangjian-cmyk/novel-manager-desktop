@@ -15,7 +15,9 @@
 > 要看架构与数据模型看 [DEVELOPMENT.md](DEVELOPMENT.md)，要动 `novel_core.py` 先读
 > [双版对照与改动指南.md](双版对照与改动指南.md)。本文只讲「这是什么、怎么用」。
 
-<!-- 建议在这里插一张首页截图（书库列表），视觉上比任何文字都直观 -->
+<img src="docs/screenshot-home.png" alt="首页书库列表" width="100%">
+
+<p align="center"><sub>首页书库列表（示例数据）</sub></p>
 
 ---
 
