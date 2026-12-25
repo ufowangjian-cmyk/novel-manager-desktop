@@ -11,6 +11,10 @@
 ![Python](https://img.shields.io/badge/Python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
+> **给 AI 助手**：改代码前先读 [AGENTS.md](AGENTS.md)（硬约束与环境陷阱），
+> 要看架构与数据模型看 [DEVELOPMENT.md](DEVELOPMENT.md)，要动 `novel_core.py` 先读
+> [双版对照与改动指南.md](双版对照与改动指南.md)。本文只讲「这是什么、怎么用」。
+
 <!-- 建议在这里插一张首页截图（书库列表），视觉上比任何文字都直观 -->
 
 ---
@@ -79,7 +83,7 @@ novels/
 
 **阅读页会内嵌显示配图**，点开有图片查看器（支持缩放、切换）。
 
-**媒体检测页面**（`/media-detect`）用来查漏补缺，分为三类：
+**媒体检测页面**（`/media_detect`）用来查漏补缺，分为三类：
 
 - 缺失：书里有引用但目录里找不到文件
 - 多余：目录里有文件但书里没引用
@@ -129,9 +133,11 @@ novels/
 
 **其他**
 
-- 缓存健康检查、缺失文件检查
-- 阅读记录与已读标记
-- 运行日志查看
+- **书库体检中心**（`/checkup`）：缓存健康、缺失文件、简介提取等分组检查，结果可导出为被拦清单
+- **TXT 文件体检**（`/txt_health`）：符号配对、引号异常等，能把问题行直接送进 EmEditor 高亮定位
+- **章节检测**（`/chapter_check`）：缺号、序号回退、空章节，行号可点跳转到编辑器
+- **重复书检测**（`/dup_detect`）：按内容指纹找同一本书的多份拷贝
+- 阅读记录与已读标记；运行日志查看（`/logs`，可下载、可清空）
 
 ---
 
@@ -186,13 +192,19 @@ python novel-manager.py
 
 ## 界面概览
 
-| 页面 | 用途 |
-|---|---|
-| 首页 `/` | 书库列表，支持多条件筛选与排序 |
-| 详情页 `/novel/<id>` | 单本书的元数据、章节列表、标签管理 |
-| 阅读页 `/read/<id>` | 分章阅读，字体、行距、主题可调 |
-| 标签管理 `/tags` | 关键词规则、别名、派生规则 |
-| 设置 `/config` | 目录、端口、主题、扫描策略等 |
+| 页面 | 路径 | 用途 |
+|---|---|---|
+| 首页 | `/` | 书库列表，多条件筛选、排序、快速搜索 |
+| 详情页 | `/novel_detail/<file_path>` | 单本书的元数据、章节列表、标签、封面、配图画廊 |
+| 阅读页 | `/read/<file_path>/<line>` | 分章阅读，字体、行距、主题可调；图片查看器 |
+| 标签管理 | `/tag_manager` | 关键词规则、别名、派生规则 |
+| 设置 | `/config` | 目录、端口、主题、扫描策略、每用户偏好 |
+| 书库体检 | `/checkup` | 缓存、缺失文件、简介提取等分组检查 |
+| TXT 体检 | `/txt_health` | 符号/引号问题，联动 EmEditor 高亮 |
+| 章节检测 | `/chapter_check` | 缺号、序号回退、空章节 |
+| 重复书检测 | `/dup_detect` | 按内容指纹找重复文件 |
+| 媒体检测 | `/media_detect` | 缺失 / 多余 / 重复配图 |
+| 运行日志 | `/logs` | 查看、下载、清空日志 |
 
 ---
 
@@ -225,17 +237,13 @@ python novel-manager.py
 
 ## 关于素材
 
-本仓库**不包含** `static/emojis/`（表情包）和 `static/images/`（头图）——
-这些素材来源网络、授权不明，不适合随代码分发。
+| 目录 | 是否入库 | 说明 |
+|---|---|---|
+| `static/emojis/` | ✅ 入库 | 约 4.7MB / 290 余个表情图，2026-10-23 起随仓库分发。文件名需与 `data/emoji_mapping.json` 的键对应，删了只是表情面板空着 |
+| `static/images/` | ⭕ 大部分入库 | 图标、封面占位 `cover-placeholder.svg`、`end.svg` 等都在库。**只有** `header-bg-*.webp` 头图（来源网络）被 `.gitignore` 排除，缺了就是没有首页轮播背景 |
+| `static/fonts/` | 不适用 | 桌面版**不用**内置字体，排版走系统已安装字体（这是与 Docker 版的主要差异之一） |
 
-缺了不影响使用：程序照常启动、扫描、检索、阅读，只是表情面板和头图不显示。
-
-想恢复视觉效果，把文件放回对应目录即可：
-
-```
-static/emojis/    .gif / .png 表情文件，文件名需与 data/emoji_mapping.json 的键对应
-static/images/    头图图片
-```
+想恢复头图，把 `header-bg-*.webp` 放回 `static/images/` 即可。
 
 ---
 
@@ -269,14 +277,18 @@ static/images/    头图图片
 
 ```
 novel-manager/
-├── novel-manager.py          # 主程序
-├── requirements.txt          # 依赖
-├── start_novel_manager.vbs   # Windows 启动脚本
-├── emoji_editor_v2.py        # 表情映射编辑器（可选工具）
-├── novel-icon.ico            # 图标
-├── templates/                # 网页模板
-├── static/                   # CSS / JS / 素材
-└── data/                     # 运行时数据（自动创建，不进版本库）
+├── novel-manager.py            # 主程序（单文件，连字符命名，别和下划线版混）
+├── novel_core.py               # 与 Docker 版共享的纯逻辑（章节识别、行分类、简介提取），两版必须逐字节一致
+├── requirements.txt            # 5 个依赖，全是硬依赖（缺 chardet 会一秒即挂）
+├── start_novel_manager.vbs     # Windows 启动脚本
+├── emoji_editor_v2.py          # 表情映射编辑器（可选工具）
+├── emeditor_highlight.jsee     # TXT 体检用的 EmEditor 只读宏模板（LINES 占位由后端替换）
+├── traditional_whitelist.json  # 繁简转换白名单
+├── novel-icon.ico              # 图标
+├── 双版对照与改动指南.md        # 两版差异清单与对齐规则（动 novel_core.py 前必读）
+├── templates/                  # 网页模板
+├── static/                     # CSS / JS / 素材
+└── data/                       # 运行时数据（自动创建，不进版本库）
 ```
 
 运行时数据说明、架构细节、二次开发注意事项见 **[DEVELOPMENT.md](DEVELOPMENT.md)**。
