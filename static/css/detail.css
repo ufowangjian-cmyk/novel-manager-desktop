@@ -1134,7 +1134,7 @@ body.dark-mode .similar-item:hover {
     grid-template-columns: minmax(0, 3.2em);
     font-size: 1.15rem;
 }
-    2026-12-20 正文上限提到 9 字，补 7~9 档。列宽按字数选：
+    /* 2026-12-20 正文上限提到 9 字，补 7~9 档。列宽按字数选：
     7 字排 4+3、8 字排 4+4（4.2em），9 字排 3+3+3（3.2em），都不留孤字。 */
 .hero-cover-empty[data-chars="7"] {
     display: grid;
