@@ -248,17 +248,22 @@ body {
 /* config.css - 玻璃效果按钮（使用全局变量） */
 
 .btn-secondary {
-    background: var(--bg-button-secondary);  /* 使用全局变量 */
+    /* 原先是 rgba(255,255,255,0.1) 的「玻璃白」：放在头部轮播图上等于没有底色，
+       白字正好浮在亮区域里看不见（2026-12-25 使用者截图确认）。
+       改成低调的暗色玻璃，配白字在任何底图上都稳定。 */
+    background: rgba(0, 0, 0, 0.28);
     color: white;
     border: 1px solid var(--border-tertiary);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
+    /* 头部是随机轮播图，亮色区域上白字容易糊成一片，给文字留一层暗影（2026-12-25） */
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
     transition: all 0.3s ease;
 }
 
 .btn-secondary:hover {
-    background: var(--bg-button-secondary-hover);
+    background: rgba(0, 0, 0, 0.45);
     transform: translateY(-2px);
     box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
     border-color: rgba(255, 255, 255, 0.4);
@@ -270,6 +275,8 @@ body.light-mode .btn-secondary {
     background: var(--light-bg-button-secondary);
     color: var(--light-text-primary);
     border-color: var(--light-border-tertiary);
+    /* 浅色模式是深字浅底，上面那条白字暗影会把字糊掉，必须取消 */
+    text-shadow: none;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
