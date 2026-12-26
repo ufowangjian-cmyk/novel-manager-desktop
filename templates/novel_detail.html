@@ -14,6 +14,7 @@
 </head>
 
 <body>
+    {% include '_page_init.html' %}
 {% from '_cover_excerpt.html' import cover_excerpt %}
     <div class="container">
         {# 封面信息头：cover_url 由 resolve_cover_url() 决定（配图目录首图 → 正文外链），

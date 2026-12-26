@@ -6,7 +6,7 @@
     <title>媒体检测 - 摸鱼书架</title>
     <link rel="icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ css_version }}">
-    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <style>
         .media-detect-container {
             max-width: 1400px;
@@ -655,6 +655,7 @@
 {% endif %}
 </head>
 <body>
+    {% include '_page_init.html' %}
     <div class="media-detect-container">
         <!-- 头部 - 添加返回按钮 -->
         <div class="media-header">

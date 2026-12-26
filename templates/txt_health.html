@@ -6,7 +6,7 @@
     <title>TXT 文件体检 - 摸鱼书架</title>
     <link rel="icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ css_version }}">
-    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <style>
         .health-container {
             max-width: 1400px;
@@ -825,6 +825,7 @@
 {% endif %}
 </head>
 <body>
+    {% include '_page_init.html' %}
     <!-- 加载遮罩 -->
     <div class="loading-overlay" id="loadingOverlay">
         <div class="loading-spinner"></div>
@@ -1211,11 +1212,7 @@
                 await pollScanResult(taskId);
             } catch (error) {
                 console.error('扫描失败:', error);
-                if (typeof showNotification === 'function') {
-                    showNotification('扫描失败: ' + error.message, 'error');
-                } else {
-                    alert('扫描失败: ' + error.message);
-                }
+                showNotification('扫描失败: ' + error.message, 'error');
             } finally {
                 isScanning = false;
                 btn.disabled = false;
@@ -1565,7 +1562,7 @@
         
         async function showBackups() {
             if (selectedFiles.size !== 1) {
-                alert('请先只选中一个文件');
+                showNotification('请先只选中一个文件', 'warning');
                 return;
             }
 
@@ -1578,7 +1575,7 @@
                 });
                 const data = await response.json();
                 if (!data.success || !data.backups || data.backups.length === 0) {
-                    alert(data.message || '没有可用备份');
+                    showNotification(data.message || '没有可用备份', 'warning');
                     return;
                 }
 
@@ -1588,7 +1585,7 @@
 
                 const backup = data.backups[parseInt(input, 10) - 1];
                 if (!backup) {
-                    alert('编号无效');
+                    showNotification('编号无效', 'warning');
                     return;
                 }
                 if (!confirm(`确定用备份 ${backup.filename} 恢复？`)) return;
@@ -1600,16 +1597,12 @@
                 });
                 const restoreData = await restoreResp.json();
                 if (restoreData.success) {
-                    if (typeof showNotification === 'function') {
-                        showNotification('恢复成功', 'success');
-                    } else {
-                        alert('恢复成功');
-                    }
+                    showNotification('恢复成功', 'success');
                 } else {
-                    alert('恢复失败: ' + (restoreData.message || '未知错误'));
+                    showNotification('恢复失败: ' + (restoreData.message || '未知错误'), 'error');
                 }
             } catch (e) {
-                alert('恢复失败: ' + e.message);
+                showNotification('恢复失败: ' + e.message, 'error');
             }
         }
 
@@ -1813,7 +1806,7 @@
             if (document.getElementById('fixTraditionalWords') && document.getElementById('fixTraditionalWords').checked) fixes.push('traditional_words');
             
             if (fixes.length === 0) {
-                alert('请至少选择一项修复操作');
+                showNotification('请至少选择一项修复操作', 'warning');
                 return;
             }
             
@@ -1877,7 +1870,7 @@
                 }
             } catch (error) {
                 console.error('修复失败:', error);
-                alert('修复失败: ' + error.message);
+                showNotification('修复失败: ' + error.message, 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '🔧 一键修复';
@@ -1948,8 +1941,7 @@
                 });
                 const data = await resp.json();
                 if (!data.success) {
-                    if (typeof showNotification === 'function') showNotification(data.message || '忽略失败', 'warning');
-                    else alert(data.message || '忽略失败');
+                    showNotification(data.message || '忽略失败', 'warning');
                     return;
                 }
 
@@ -1959,10 +1951,9 @@
                 document.getElementById('selectedCount').textContent = selectedFiles.size;
                 renderResults();
                 await loadIgnoreList();
-                if (typeof showNotification === 'function') showNotification('已加入忽略列表', 'success');
+                showNotification('已加入忽略列表', 'success');
             } catch (e) {
-                if (typeof showNotification === 'function') showNotification('忽略失败: ' + e.message, 'error');
-                else alert('忽略失败: ' + e.message);
+                showNotification('忽略失败: ' + e.message, 'error');
             }
         }
 
@@ -2045,13 +2036,13 @@
                 });
                 const data = await resp.json();
                 if (!data.success) {
-                    alert(data.message || '更新失败');
+                    showNotification(data.message || '更新失败', 'error');
                     return;
                 }
                 await loadIgnoreList();
                 renderIgnoreList();
             } catch (e) {
-                alert('更新失败: ' + e.message);
+                showNotification('更新失败: ' + e.message, 'error');
             }
         }
 
@@ -2067,13 +2058,13 @@
                 });
                 const data = await resp.json();
                 if (!data.success) {
-                    alert(data.message || '取消失败');
+                    showNotification(data.message || '取消失败', 'error');
                     return;
                 }
                 await loadIgnoreList();
                 renderIgnoreList();
             } catch (e) {
-                alert('取消失败: ' + e.message);
+                showNotification('取消失败: ' + e.message, 'error');
             }
         }
 
@@ -2085,14 +2076,14 @@
                 const resp = await fetch('/api/txt/health_ignore/clear', { method: 'POST' });
                 const data = await resp.json();
                 if (!data.success) {
-                    alert(data.message || '清空失败');
+                    showNotification(data.message || '清空失败', 'error');
                     return;
                 }
                 await loadIgnoreList();
                 renderIgnoreList();
                 renderResults();
             } catch (e) {
-                alert('清空失败: ' + e.message);
+                showNotification('清空失败: ' + e.message, 'error');
             }
         }
 

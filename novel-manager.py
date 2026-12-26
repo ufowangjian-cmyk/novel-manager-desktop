@@ -5437,6 +5437,53 @@ def truncate_tags(tags_str, max_tags=3):
         return f"{displayed_tags}…"
 
 
+#==================== 头部背景图清单 =====================
+# 前端从前是 new Image().onload 逐张探测 header-bg-1..50，而且写死 50 张：
+# 每次进任何页面都要把 50 张图（实测 13.58MB）全部下完才肯显示第一张；
+# 目录里实际有 106 张共 39.17MB，后 56 张永远用不到，新增第 51 张也不显示。
+# 现在改成后端只读目录出清单（不发网络请求），前端首屏只等随机的那一张。
+_header_bg_cache = {'value': None, 'ts': 0}
+HEADER_BG_CACHE_TTL = 60  # 秒：图片几乎不变动，不必每次请求都 listdir 一遍
+
+
+def _header_bg_sort_key(name):
+    """按文件名里的序号排序：header-bg-2 要排在 header-bg-10 前面。
+
+    直接用 sorted(名字) 是字符串序（1, 10, 11, …, 2, 20），清单顺序会很别扭。
+    认不出数字的文件排在最后，用名字兜底，保证顺序稳定。
+    """
+    m = re.search(r'header-bg-(\d+)', name)
+    return (0, int(m.group(1)), name) if m else (1, 0, name)
+
+
+def list_header_bg_images():
+    """列出真实存在的头部背景图 URL。
+
+    URL 带 mtime 版本号：换图后 URL 变，浏览器立刻拉新图，不会被静态资源
+    缓存卡住（前端的「已加载」记录也按 URL 记账，格式变化不影响）。
+    """
+    now = time.time()
+    if _header_bg_cache['value'] is not None and now - _header_bg_cache['ts'] < HEADER_BG_CACHE_TTL:
+        return _header_bg_cache['value']
+
+    images_dir = os.path.join(BASE_DIR, 'static', 'images')
+    urls = []
+    try:
+        for name in sorted(os.listdir(images_dir), key=_header_bg_sort_key):
+            if not (name.startswith('header-bg-') and name.endswith('.webp')):
+                continue
+            full = os.path.join(images_dir, name)
+            if os.path.isfile(full):
+                urls.append(f'/static/images/{name}?v={int(os.path.getmtime(full))}')
+    except OSError as e:
+        logger.warning(f"读取头部背景图目录失败: {e}")
+
+    _header_bg_cache['value'] = urls
+    _header_bg_cache['ts'] = now
+    logger.debug(f"头部背景图清单: {len(urls)} 张")  # 60s TTL 到期会重刷，别用 info 刷屏
+    return urls
+
+
 _css_version_cache = {'value': 0, 'ts': 0}
 
 
@@ -5466,10 +5513,19 @@ def get_css_version():
 @app.context_processor
 def inject_globals():
     # 让所有模板都能读到「最大标签显示数」配置，主页列表据此限制标签数量
+    # header_bg_images：头部背景图清单，所有页面共用（详情页/体检页也有 .header），
+    # 前端只挑其中一张加载，不再逐张探测。
     return {
         'max_tags_display': CONFIG.get('max_tags_display', 3),
         'css_version': get_css_version(),
+        'header_bg_images': list_header_bg_images(),
     }
+
+
+@app.route('/api/header_bg_images')
+def api_header_bg_images():
+    """轻量兜底接口：个别页面漏注入清单时，前端一次请求拿到，不再逐张探测。"""
+    return jsonify({'images': list_header_bg_images()})
 
 
 @app.route('/clear_records', methods=['POST'])

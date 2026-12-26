@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>运行日志 - 摸鱼书架</title>
     <link rel="icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
-    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <style> 
         /* logs.css - 日志页面样式（仅修改头部） */
         * {
@@ -195,6 +195,10 @@
             line-height: 1.6;
             max-height: 70vh;
             overflow-y: auto;
+            /* Firefox / 新版规范：::-webkit-scrollbar 在 Firefox 无效，
+               这两条才是标准写法（与 detail.css 的暗色代码块一致） */
+            scrollbar-width: thin;
+            scrollbar-color: #555 #1e1e1e;
         }
 
         /* 滚动条样式 */
@@ -278,6 +282,7 @@
 </head>
 
 <body>
+    {% include '_page_init.html' %}
     <div class="container">
         <!-- 头部 -->
         <div class="header">
@@ -346,14 +351,14 @@
                     .then(r => r.json())
                     .then(d => {
                         if (d.success) {
-                            alert('日志已清空');
+                            showNotification('日志已清空', 'success');
                             location.reload();
                         } else {
-                            alert('清空失败: ' + (d.message || '未知错误'));
+                            showNotification('清空失败: ' + (d.message || '未知错误'), 'error');
                         }
                     })
                     .catch(e => {
-                        alert('请求失败: ' + e.message);
+                        showNotification('请求失败: ' + e.message, 'error');
                     });
             }
         }

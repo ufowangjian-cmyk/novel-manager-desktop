@@ -231,10 +231,12 @@
                         align-items: center;
                         gap: 10px;
                     }
-                    .notification.success { background: #48bb78; }
-                    .notification.error { background: #f56565; }
-                    .notification.warning { background: #ed8936; }
-                    .notification.info { background: #4299e1; }
+                    /* 配色对齐站点色板：success 原来是偏青的 #48bb78，
+                       和整站的苔绿 #728B47 是两套绿，摆在同一屏很突兀 */
+                    .notification.success { background: #728B47; }
+                    .notification.error { background: #c53030; }
+                    .notification.warning { background: #d97706; }
+                    .notification.info { background: #4a90d9; }
                     
                     @keyframes slideIn {
                         from { transform: translateX(100%); opacity: 0; }
@@ -277,7 +279,7 @@
                 notification.style.animation = 'slideOut 0.3s ease';
                 setTimeout(() => notification.remove(), 300);
             }
-        }, 4000);
+        }, type === 'error' ? 7000 : 4000);   // 错误信息停留更久，4 秒常看不完
     }
 
     // ============================================
@@ -346,62 +348,68 @@
     }
 
     // ============================================
-    // 4. 轮播图（背景图片轮播）
+    // 4. 头部背景图（进页面随机一张 + 每 10 秒自动换一张）
     // ============================================
+    // 进页面随机给一张，之后每 10 秒交叉淡入淡出换一张（各页传的 autoSlideshow 可关掉）。
+    // 图是 Flask 从本机磁盘直接吐出来的；静态资源没有设显式 max-age，重复加载是否走
+    // 浏览器缓存由启发式策略决定，URL 带 mtime 版本号保证换图后不会拿到旧图。
+    // 清单来自后端注入的 window.HEADER_BG_IMAGES（目录里实际 106 张，不再写死 50），
+    // 拿不到时退回一次接口请求，最后才退回现拼的 1..50（缺图由 onerror 兜住）。
+    // 曾经的兜底是 new Image() 逐张探测：每页要等 50 张全部探测返回才肯显示第一张，
+    // 首屏背景白等一轮；而且 1..50 是写死的，第 51 张以后永远用不到。
 
     const CAROUSEL_CONFIG = {
-        imageCount: 50,
         imagePrefix: '/static/images/header-bg-',
         imageSuffix: '.webp',
-        intervalTime: 8000,
-        transitionDuration: 1200,
-        borderRadius: '15px'
+        fallbackCount: 50,
+        transitionDuration: 1600,       // 交叉淡入淡出时长：1.6s，比原来的 1.2s 更缓
+        borderRadius: '15px',
+        switchInterval: 10000           // 自动换图间隔：10 秒
     };
 
+    // 只记「上一张显示过的图」，随机时把它排除，保证刷新或跳页一定换一张。
+    // 这里曾经维护过一个「已加载成功的 URL 集合」，用来优先挑缓存命中的图；
+    // 但每页只加载一张，集合里永远只有那一张，结果背景图锁死在第一张再不变。
+    const BG_LAST_KEY = 'headerBgLastUrl';
+
     let cachedImages = null;
-    let currentImageIndex = -1;
-    let slideshowInterval = null;
     let isTransitioning = false;
 
-    // 生成候选图片列表
-    function generateCandidateImages() {
+    // 兜底清单：后端注入和接口都拿不到时现拼 1..50（不探测，缺图由 onerror 兜住）
+    function generateCandidateImages(count = CAROUSEL_CONFIG.fallbackCount) {
         const images = [];
-        for (let i = 1; i <= CAROUSEL_CONFIG.imageCount; i++) {
+        for (let i = 1; i <= count; i++) {
             images.push(`${CAROUSEL_CONFIG.imagePrefix}${i}${CAROUSEL_CONFIG.imageSuffix}`);
         }
         return images;
     }
 
-    // 检查单张图片是否存在
-    function imageExists(url) {
-        return new Promise((resolve) => {
-            const img = new Image();
-            img.onload = () => resolve(true);
-            img.onerror = () => resolve(false);
-            img.src = url;
-        });
-    }
-
-    // 批量检测图片存在性
+    // 图片清单来源（按优先级）：
+    //   1. 页面注入的 window.HEADER_BG_IMAGES（后端 context_processor，所有页面都有）
+    //   2. /api/header_bg_images 轻量接口（一次请求）
+    //   3. 静态推断 header-bg-1..50
     async function getExistingImages() {
         if (cachedImages) return cachedImages;
-        
-        const candidates = generateCandidateImages();
-        const existing = [];
-        
-        // 分批检测，避免同时发送太多请求
-        const batchSize = 10;
-        for (let i = 0; i < candidates.length; i += batchSize) {
-            const batch = candidates.slice(i, i + batchSize);
-            const results = await Promise.all(batch.map(async (url) => {
-                if (await imageExists(url)) return url;
-                return null;
-            }));
-            existing.push(...results.filter(url => url !== null));
+
+        const provided = Array.isArray(window.HEADER_BG_IMAGES) ? window.HEADER_BG_IMAGES : [];
+        if (provided.length > 0) {
+            cachedImages = provided;
+            return cachedImages;
         }
-        
-        cachedImages = existing;
-        return existing;
+
+        try {
+            const resp = await fetch('/api/header_bg_images');
+            if (resp.ok) {
+                const data = await resp.json();
+                if (Array.isArray(data.images) && data.images.length > 0) {
+                    cachedImages = data.images;
+                    return cachedImages;
+                }
+            }
+        } catch (e) { /* 落到静态清单 */ }
+
+        cachedImages = generateCandidateImages();
+        return cachedImages;
     }
 
     // 创建背景容器
@@ -420,7 +428,7 @@
                 z-index: 0;
                 border-radius: ${CAROUSEL_CONFIG.borderRadius};
             `;
-            
+
             const bg1 = document.createElement('div');
             const bg2 = document.createElement('div');
             bg1.className = 'header-bg-layer header-bg-layer-1';
@@ -438,18 +446,18 @@
                 opacity: 0;
                 border-radius: ${CAROUSEL_CONFIG.borderRadius};
             `;
-            
+
             container.appendChild(bg1);
             container.appendChild(bg2);
-            
+
             if (getComputedStyle(header).position === 'static') {
                 header.style.position = 'relative';
             }
             header.style.borderRadius = CAROUSEL_CONFIG.borderRadius;
             header.style.overflow = 'hidden';
-            
+
             header.insertBefore(container, header.firstChild);
-            
+
             header.bgLayers = {
                 container: container,
                 layer1: bg1,
@@ -457,15 +465,27 @@
                 activeLayer: 1
             };
         }
+
         return header.bgLayers;
     }
 
-    // 淡入背景图片
-    function fadeInBackground(layers, imageUrl, targetLayer) {
+    // 淡入背景图片。instant=true 用于首图：没有前一张要过渡，直接显示。
+    // 注意：两层的 transition 是用 cssText 写在行内的，恢复时必须写回完整值 ——
+    // 设成 '' 会把行内 transition 整个删掉，那一层之后就变成硬切（旧版就是这么坏的）。
+    function fadeInBackground(layers, imageUrl, targetLayer, instant = false) {
         return new Promise((resolve) => {
             const img = new Image();
             img.onload = () => {
                 targetLayer.style.backgroundImage = `url('${imageUrl}')`;
+                if (instant) {
+                    targetLayer.style.transition = 'none';
+                    targetLayer.style.opacity = '1';
+                    requestAnimationFrame(() => requestAnimationFrame(() => {
+                        targetLayer.style.transition = `opacity ${CAROUSEL_CONFIG.transitionDuration}ms ease-in-out`;
+                    }));
+                    resolve();
+                    return;
+                }
                 setTimeout(() => {
                     targetLayer.style.opacity = '1';
                     setTimeout(resolve, CAROUSEL_CONFIG.transitionDuration);
@@ -479,14 +499,14 @@
         });
     }
 
-    // 切换背景图片
+    // 交叉淡入淡出切换背景图（由 startAutoSwitch 定时触发）
     async function switchBackground(layers, newImageUrl) {
         if (isTransitioning) return;
         isTransitioning = true;
-        
+
         const activeLayer = layers.activeLayer === 1 ? layers.layer1 : layers.layer2;
         const inactiveLayer = layers.activeLayer === 1 ? layers.layer2 : layers.layer1;
-        
+
         const img = new Image();
         img.onload = () => {
             inactiveLayer.style.backgroundImage = `url('${newImageUrl}')`;
@@ -506,72 +526,77 @@
         img.src = newImageUrl;
     }
 
-    // 获取下一张随机图片
-    function getNextRandomImage(images) {
+    // 挑一张：排除「上一张显示过的」，保证刷新或跳页一定换一张。
+    // 只排除一张，不做更复杂的调度 —— 106 张里随机本来就没必要。
+    function pickRandomImage(images) {
         if (images.length === 0) return null;
         if (images.length === 1) return images[0];
-        let newIndex;
-        do {
-            newIndex = Math.floor(Math.random() * images.length);
-        } while (newIndex === currentImageIndex);
-        currentImageIndex = newIndex;
-        return images[currentImageIndex];
+
+        let last = null;
+        try {
+            last = localStorage.getItem(BG_LAST_KEY);
+        } catch (e) { /* 存储被禁就当没记录，退化成纯随机 */ }
+
+        const candidates = images.filter(u => u !== last);
+        const pool = candidates.length > 0 ? candidates : images;
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+
+        try {
+            localStorage.setItem(BG_LAST_KEY, picked);
+        } catch (e) { /* 记不住不影响显示 */ }
+        return picked;
     }
 
-    // 启动幻灯片
-    function startSlideshow(header, images, intervalTime = CAROUSEL_CONFIG.intervalTime) {
-        if (slideshowInterval) {
-            clearInterval(slideshowInterval);
-        }
-        const layers = getBackgroundContainer(header);
-        slideshowInterval = setInterval(async () => {
+    // 自动换图：每 10 秒挑一张（排除正在显示的那张）交叉淡入淡出。
+    // 页面在后台（document.hidden）时跳过本次 —— 本机不走网络、谈不上省流量，
+    // 只是没必要在你没看的时候空转。
+    function startAutoSwitch(layers, images, header) {
+        const timer = setInterval(() => {
             if (!header.isConnected) {
-                clearInterval(slideshowInterval);
+                clearInterval(timer);
                 return;
             }
-            const nextImage = getNextRandomImage(images);
-            if (nextImage) {
-                await switchBackground(layers, nextImage);
+            if (document.hidden || isTransitioning) return;
+            const next = pickRandomImage(images);
+            if (next) {
+                switchBackground(layers, next);
             }
-        }, intervalTime);
+        }, CAROUSEL_CONFIG.switchInterval);
     }
 
-    // 停止幻灯片
-    
-
-    // 初始化轮播图
+    // 初始化头部背景图。
+    // 兼容各页旧调用 { autoSlideshow: true, intervalTime: 8000 }：
+    // autoSlideshow 仍可关掉自动换图，间隔统一由 CAROUSEL_CONFIG.switchInterval 控制。
     async function initCarousel(selector = '.header, .tag-manager-header', options = {}) {
-        const {
-            autoSlideshow = true,
-            intervalTime = CAROUSEL_CONFIG.intervalTime
-        } = options;
-        
+        const autoSlideshow = options.autoSlideshow !== false;
         const header = document.querySelector(selector);
         if (!header) {
             return;
         }
-        
+
         try {
             const images = await getExistingImages();
-            if (images.length > 0) {
-                const layers = getBackgroundContainer(header);
-                const randomImage = images[Math.floor(Math.random() * images.length)];
-                currentImageIndex = images.indexOf(randomImage);
-                
-                const targetLayer = layers.layer1;
-                layers.activeLayer = 1;
-                await fadeInBackground(layers, randomImage, targetLayer);
-                
-                if (autoSlideshow) {
-                    startSlideshow(header, images, intervalTime);
-                }
+            if (images.length === 0) {
+                return;
+            }
+
+            const layers = getBackgroundContainer(header);
+            const randomImage = pickRandomImage(images);
+            if (!randomImage) {
+                return;
+            }
+
+            layers.activeLayer = 1;
+            await fadeInBackground(layers, randomImage, layers.layer1, true);
+
+            if (autoSlideshow) {
+                startAutoSwitch(layers, images, header);
             }
         } catch (error) {
-            console.error('初始化轮播图失败:', error);
+            console.error('初始化头部背景图失败:', error);
         }
     }
 
-    // 手动切换到下一张
     
 
     // ============================================

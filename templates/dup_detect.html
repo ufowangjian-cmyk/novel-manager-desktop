@@ -6,7 +6,7 @@
     <title>重复书检测 - 摸鱼书架</title>
     <link rel="icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ css_version }}">
-    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <style>
         /* ===== 容器与头部（与章节检测 / 文本体检 / 媒体检测同一版式） ===== */
         .health-container {
@@ -458,6 +458,7 @@
 {% endif %}
 </head>
 <body>
+    {% include '_page_init.html' %}
     <div class="loading-overlay" id="loadingOverlay">
         <div class="loading-spinner"></div>
     </div>

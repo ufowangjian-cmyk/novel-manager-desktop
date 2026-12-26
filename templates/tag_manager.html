@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/tag_manager.css') }}?v={{ css_version }}">
 </head>
 <body class="tag-manager-body">
+    {% include '_page_init.html' %}
     <div class="loading-overlay" id="loadingOverlay">
         <div class="loading-spinner"></div>
     </div>

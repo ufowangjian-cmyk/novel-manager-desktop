@@ -62,6 +62,7 @@
     </style>
 </head>
 <body>
+    {% include '_page_init.html' %}
     <div class="missing-container">
         <div class="missing-icon">📭</div>
         <div class="missing-title">{{ page_title }}</div>
@@ -76,20 +77,20 @@
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <script>
         function rescan() {
             fetch('/api/start_scan', {method: 'POST'})
                 .then(r => r.json())
                 .then(d => {
                     if (d.status === 'started' || d.status === 'already_scanning') {
-                        alert('扫描已启动，完成后请刷新首页查看最新列表');
+                        showNotification('扫描已启动，完成后请刷新首页查看最新列表', 'success');
                         window.location.href = '/';
                     } else {
-                        alert('扫描启动失败');
+                        showNotification('扫描启动失败', 'error');
                     }
                 })
-                .catch(() => alert('请求失败'));
+                .catch(() => showNotification('请求失败', 'error'));
         }
     </script>
 </body>

@@ -10,59 +10,10 @@
     <link rel="icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
     <link rel="shortcut icon" href="{{ url_for('static', filename='images/novel-icon.png') }}" type="image/png">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ css_version }}">
-    <script>
-        (function () {
-            // 从 localStorage 读取缓存的主题
-            let cachedTheme = localStorage.getItem('theme');
-
-            // 如果有缓存，直接应用（避免闪烁）
-            if (cachedTheme === 'dark') {
-                document.documentElement.classList.add('dark-mode');
-                if (document.body) document.body.classList.add('dark-mode');
-            } else if (cachedTheme === 'light') {
-                document.documentElement.classList.remove('dark-mode');
-                if (document.body) document.body.classList.remove('dark-mode');
-            } else {
-                // 没有缓存，先根据系统偏好设置（避免白屏）
-                const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                if (isDark) {
-                    document.documentElement.classList.add('dark-mode');
-                    if (document.body) document.body.classList.add('dark-mode');
-                }
-            }
-
-            // 异步获取服务器配置，如果与缓存不同则更新
-            fetch('/config/get')
-                .then(res => res.json())
-                .then(config => {
-                    let theme = config.theme || 'dark';
-                    if (theme === 'auto') {
-                        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-                    }
-
-                    // 更新缓存
-                    localStorage.setItem('theme', theme);
-
-                    // 应用到页面
-                    const root = document.documentElement;
-                    const body = document.body;
-                    if (theme === 'light') {
-                        root.classList.remove('dark-mode');
-                        if (body) body.classList.remove('dark-mode');
-                    } else {
-                        root.classList.add('dark-mode');
-                        if (body) body.classList.add('dark-mode');
-                    }
-                })
-                .catch(err => {
-                    console.error('获取主题配置失败:', err);
-                });
-        })();
-
-    </script>
 </head>
 
 <body>
+    {% include '_page_init.html' %}
     <div class="container">
         <!-- 加载遮罩 -->
         <div class="loading-overlay" id="loadingOverlay">
@@ -83,7 +34,7 @@
             <div class="stats-badge">
                 <span class="dir-info">📁 {{ novel_dir }}</span>
                 <span class="sep">|</span>
-                <span class="count-info">🔞 共 {{ total_count }} 本小说</span>
+                <span class="count-info">📚 共 {{ total_count }} 本小说</span>
                 {# 增量扫描：与「扫描管理」里的按钮同一个动作，扫描中图标转圈（main.js syncScanButtons） #}
                 <button type="button" class="stats-scan-btn" id="statsScanBtn"
                     title="增量扫描" aria-label="增量扫描" onclick="startScan(false)">
@@ -715,13 +666,13 @@
         </nav>
     </aside>
 
-    <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <script>
         // 书名高亮词由「配置页 → 显示配置」维护，注入给 main.js 使用。
         // 没注入到时 main.js 会退回内置默认表，行为与改这一版之前一致。
         window.titleHighlightWords = {{ title_highlight_words | tojson }};
     </script>
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}?v={{ css_version }}"></script>
 
     <script>
         // 传递分页数据到 JS
@@ -739,10 +690,10 @@
                     }
                     setTimeout(() => window.location.reload(), 500);
                 } else {
-                    alert('清除失败: ' + (data.message || '未知错误'));
+                    showNotification('清除失败: ' + (data.message || '未知错误'), 'error');
                 }
             } catch (e) {
-                alert('清除失败: ' + e.message);
+                showNotification('清除失败: ' + e.message, 'error');
             }
         }
 
