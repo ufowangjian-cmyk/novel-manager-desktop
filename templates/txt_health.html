@@ -971,6 +971,10 @@
                         <span>清理 Tab 假空格（行首 Tab 移除，行中 Tab 转半角空格）</span>
                     </label>
                     <label class="fix-option">
+                        <input type="checkbox" id="fixTraditional">
+                        <span>繁体字转简体（单字级转换，白名单通用字不动；徵/乾等多音字建议先人工看一眼）</span>
+                    </label>
+                    <label class="fix-option">
                         <input type="checkbox" id="fixTraditionalWords">
                         <span>放心词表转换（拚命→拼命、瞭解→了解 等无歧义词组，可安全批量）</span>
                     </label>
@@ -1052,6 +1056,9 @@
 
                 if (!data.success) {
                     throw new Error(data.message || '扫描失败');
+                }
+                if (!Array.isArray(data.results)) {
+                    throw new Error('检测结果与文本体检不匹配，请重新扫描');
                 }
 
                 allResults = data.results || [];
@@ -1156,12 +1163,19 @@
         // 能自动修的 issue 类型。brackets（符号未成对）只报告、不自动修 ——
         // 少一个引号不知道该补在哪，算进「可修复」会让筛选结果和「一键修复」都白跑。
         const FIXABLE_ISSUE_TYPES = new Set(['encoding', 'line_endings', 'fullwidth']);
-        function hasFixableIssue(item) {
+        // 编码/换行/全角/可疑字符：修复弹窗默认勾选项就能处理
+        function isAutoFixable(item) {
             if (!item || !item.is_readable) return false;
             if ((item.suspicious_chars || []).length > 0) return true;
             return (item.issues || []).some(function (i) {
                 return FIXABLE_ISSUE_TYPES.has(i.type);
             });
+        }
+        // 一键修复/「需修复」筛选的范围：在自动修复之外，繁体字残留也可进修复弹窗
+        // 批量做「繁→简转换 / 放心词表转换」（单本仍保留单独的繁→简转换按钮）
+        function hasFixableIssue(item) {
+            if (isAutoFixable(item)) return true;
+            return !!(item && item.is_readable && item.traditional && item.traditional.total > 0);
         }
 
         async function scanAll() {
@@ -1192,16 +1206,20 @@
                 });
                 const startData = await startResp.json();
 
-                // 后端判定为重复请求：已有扫描在跑，直接改为跟踪已有任务
+                // 后端判定为重复请求：已有扫描在跑
+                // 只有同一项检测的任务才能跟踪；跟到别的检测会拿到空结果
                 if (startData.duplicate) {
-                    if (typeof showNotification === 'function') {
-                        showNotification(startData.message || '扫描已在进行中', 'warning');
-                    }
-                    if (startData.task_id) {
+                    if (startData.task_type === 'txt_health_scan_all' && startData.task_id) {
+                        if (typeof showNotification === 'function') {
+                            showNotification('文本体检已在进行中，正在跟踪进度', 'warning');
+                        }
                         await pollScanResult(startData.task_id);
                         return;
                     }
-                    throw new Error(startData.message || '扫描已在进行中');
+                    if (typeof showNotification === 'function') {
+                        showNotification(startData.message || '另一项全库检测正在进行中，请等它完成后再试', 'warning');
+                    }
+                    return;
                 }
 
                 if (!startData.success || !startData.task_id) {
@@ -1423,8 +1441,8 @@
                 }
                 
                 const escapedPath = item.file_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                // 没有可自动修复项的文件不显示修复按钮
-                const fixBtnHtml = hasFixableIssue(item)
+                // 没有可自动修复项的文件不显示修复按钮（繁→简转换另有专门按钮）
+                const fixBtnHtml = isAutoFixable(item)
                     ? `<button class="btn btn-primary" onclick="fixSingle('${escapedPath}')">🔧 修复此文件</button>`
                     : '';
 
@@ -1588,7 +1606,6 @@
                     showNotification('编号无效', 'warning');
                     return;
                 }
-                if (!confirm(`确定用备份 ${backup.filename} 恢复？`)) return;
 
                 const restoreResp = await fetch('/api/txt/restore_backup', {
                     method: 'POST',
@@ -1763,7 +1780,7 @@
                 return;
             }
             
-            // 只处理「有可自动修复项」的文件，其余会被过滤掉
+            // 只处理「有可修复项」的文件（含繁体字残留，弹窗里可批量做繁→简），其余会被过滤掉
             const itemByPath = new Map(allResults.map(r => [r.file_path, r]));
             const candidates = selectedFiles.size > 0
                 ? Array.from(selectedFiles)
@@ -1776,10 +1793,6 @@
                 if (typeof showNotification === 'function') {
                     showNotification('没有需要修复的文件', 'warning');
                 }
-                return;
-            }
-            
-            if (!confirm(`确定要修复 ${filesToFixList.length} 个文件吗？\n\n修复前会自动创建备份。`)) {
                 return;
             }
             
@@ -1803,6 +1816,7 @@
             if (document.getElementById('fixFullwidth') && document.getElementById('fixFullwidth').checked) fixes.push('fullwidth');
             if (document.getElementById('fixWhitespace').checked) fixes.push('trailing_whitespace');
             if (document.getElementById('fixFakeSpace') && document.getElementById('fixFakeSpace').checked) fixes.push('fake_space');
+            if (document.getElementById('fixTraditional') && document.getElementById('fixTraditional').checked) fixes.push('traditional');
             if (document.getElementById('fixTraditionalWords') && document.getElementById('fixTraditionalWords').checked) fixes.push('traditional_words');
             
             if (fixes.length === 0) {
@@ -1812,13 +1826,6 @@
             
             // 🔥 新增：读取备份开关
             const createBackup = document.getElementById('createBackup').checked;
-            
-            // 如果关闭备份，二次确认
-            if (!createBackup) {
-                if (!confirm('⚠️ 你已关闭备份功能！\n\n修复后如果出现问题，将无法自动恢复原文件。\n\n确定要继续吗？')) {
-                    return;
-                }
-            }
 
             closeFixModal();
             
@@ -1857,14 +1864,15 @@
                     document.getElementById('progressText').textContent = 
                         `修复完成！成功 ${data.success_count} 个，失败 ${data.fail_count} 个`;
                     
-                    let message = `修复完成！\n\n成功: ${data.success_count} 个\n失败: ${data.fail_count} 个\n\n`;
                     if (data.fail_count > 0) {
-                        message += '失败的文件：\n';
                         data.results.filter(r => !r.success).forEach(r => {
-                            message += `- ${r.filename}: ${r.message}\n`;
+                            console.warn(`修复失败: ${r.filename}: ${r.message}`);
                         });
                     }
-                    alert(message);
+                    showNotification(
+                        `修复完成！成功 ${data.success_count} 个，失败 ${data.fail_count} 个`,
+                        data.fail_count > 0 ? 'warning' : 'success'
+                    );
                     
                     setTimeout(() => scanAll(), 1000);
                 }
@@ -1930,8 +1938,7 @@
                 summary = parts.length ? parts.join('、') : '正常';
             }
 
-            const reason = prompt('忽略原因（可留空）：\n以后全量体检会跳过这本书', '');
-            if (reason === null) return;  // 取消
+            const reason = '';
 
             try {
                 const resp = await fetch('/api/txt/health_ignore/add', {
@@ -2048,7 +2055,6 @@
 
         async function removeIgnore(encodedPath) {
             const filePath = decodeURIComponent(encodedPath);
-            if (!confirm('取消忽略这本书？下次全量扫描会重新检测它。')) return;
 
             try {
                 const resp = await fetch('/api/txt/health_ignore/remove', {
@@ -2063,6 +2069,7 @@
                 }
                 await loadIgnoreList();
                 renderIgnoreList();
+                showNotification('已取消忽略', 'success');
             } catch (e) {
                 showNotification('取消失败: ' + e.message, 'error');
             }
@@ -2070,7 +2077,6 @@
 
         async function clearAllIgnores() {
             if (!ignoreList.length) return;
-            if (!confirm(`清空全部 ${ignoreList.length} 条忽略记录？下次全量扫描会重新检测它们。`)) return;
 
             try {
                 const resp = await fetch('/api/txt/health_ignore/clear', { method: 'POST' });
@@ -2082,21 +2088,21 @@
                 await loadIgnoreList();
                 renderIgnoreList();
                 renderResults();
+                showNotification('已清空忽略列表', 'success');
             } catch (e) {
                 showNotification('清空失败: ' + e.message, 'error');
             }
         }
 
         function confirmClearAll() {
-            if (confirm('清空所有检测结果？')) {
-                allResults = [];
-                selectedFiles.clear();
-                document.getElementById('problemCount').textContent = '0';
-                document.getElementById('selectedCount').textContent = '0';
-                document.getElementById('filterBar').style.display = 'none';
-                document.getElementById('fixAllBtn').disabled = true;
-                renderResults();
-            }
+            allResults = [];
+            selectedFiles.clear();
+            document.getElementById('problemCount').textContent = '0';
+            document.getElementById('selectedCount').textContent = '0';
+            document.getElementById('filterBar').style.display = 'none';
+            document.getElementById('fixAllBtn').disabled = true;
+            renderResults();
+            showNotification('已清空结果', 'success');
         }
         
         // 页面加载初始化

@@ -1261,6 +1261,12 @@ def find_running_task(task_type):
 # 四项全库检测的 task 类型 —— 同一时间只允许一项在跑（体检中心四标签共用一台机器的资源）
 DETECTION_TASK_TYPES = ('media_scan_all', 'txt_health_scan_all',
                         'chapter_scan_all', 'dup_scan_all')
+DETECTION_TASK_LABELS = {
+    'media_scan_all': '媒体检测',
+    'txt_health_scan_all': '文本体检',
+    'chapter_scan_all': '章节检测',
+    'dup_scan_all': '重复检测',
+}
 
 
 def find_running_detection_task(exclude_type=None):
@@ -1278,6 +1284,21 @@ def get_background_task(task_id):
     with background_tasks_lock:
         task = background_tasks.get(task_id)
         return dict(task) if task else None
+
+
+def detection_conflict_response(existing_task_id):
+    """另一项全库检测在跑时的统一响应。带上对方任务类型，前端据此决定
+    是否跟踪进度——跟踪别的检测任务会拿到不匹配的结果（表现为空结果）。"""
+    other = get_background_task(existing_task_id) or {}
+    other_type = other.get('type')
+    label = DETECTION_TASK_LABELS.get(other_type, '全库检测')
+    return jsonify({
+        'success': False,
+        'duplicate': True,
+        'task_id': existing_task_id,
+        'task_type': other_type,
+        'message': '「%s」正在进行中，请等它完成后再试' % label,
+    })
 
 
 def finish_background_task(task_id, result=None, error=None):
@@ -6993,10 +7014,7 @@ def run_media_scan_all_task(task_id, media_type):
 def api_media_scan_all():
     existing = find_running_detection_task()
     if existing:
-        return jsonify({
-            'success': False, 'duplicate': True, 'task_id': existing,
-            'message': '另一项全库检测正在进行中，请等它完成后再试',
-        })
+        return detection_conflict_response(existing)
     data = request.get_json(silent=True) or {}
     media_type = data.get('media_type', 'all')
     if media_type not in ('all', 'image', 'video', 'audio'):
@@ -9270,12 +9288,7 @@ def api_txt_health_scan_all():
     # 同一时间只允许一个扫描任务，避免重复点击导致并发读取同一批文件
     existing = find_running_detection_task()
     if existing:
-        return jsonify({
-            'success': False,
-            'duplicate': True,
-            'task_id': existing,
-            'message': '另一项全库检测正在进行中，请等它完成后再试',
-        })
+        return detection_conflict_response(existing)
 
     data = request.get_json(silent=True) or {}
     checks = data.get('checks') or None
@@ -9785,12 +9798,7 @@ def run_chapter_scan_all_task(task_id, rest_limit=None, checks=None, rest_limits
 def api_txt_chapter_scan_all():
     existing = find_running_detection_task()
     if existing:
-        return jsonify({
-            'success': False,
-            'duplicate': True,
-            'task_id': existing,
-            'message': '章节检测正在进行中，请勿重复点击',
-        })
+        return detection_conflict_response(existing)
 
     data = request.get_json(silent=True) or {}
     opts = _clamp_layout_opts(data.get('chapter_layout'))
@@ -10207,12 +10215,7 @@ def api_dup_scan_all():
     """启动重复检测。同一时间只允许一个任务，避免重复点击并发读同一批文件。"""
     existing = find_running_detection_task()
     if existing:
-        return jsonify({
-            'success': False,
-            'duplicate': True,
-            'task_id': existing,
-            'message': '另一项全库检测正在进行中，请等它完成后再试',
-        })
+        return detection_conflict_response(existing)
 
     data = request.get_json(silent=True) or {}
     try:

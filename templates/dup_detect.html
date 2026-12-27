@@ -607,8 +607,7 @@ async function ignoreBook(filePath, title) {
         if (typeof showNotification === 'function') showNotification('这本书已在忽略列表中', 'warning');
         return;
     }
-    const reason = prompt(`忽略「${title || filePath}」\n原因（可留空，方便以后想起为什么忽略）：`) ?? null;
-    if (reason === null) return;   // 用户取消
+    const reason = '';
     try {
         const resp = await fetch('/api/dup/ignore/add', {
             method: 'POST',
@@ -689,7 +688,6 @@ async function removeIgnore(filePath) {
 
 async function clearAllIgnores() {
     if (!ignoreList.length) return;
-    if (!confirm(`确定清空全部 ${ignoreList.length} 条忽略记录吗？下次检测它们会重新参与比对。`)) return;
     try {
         const resp = await fetch('/api/dup/ignore/clear', { method: 'POST' });
         const data = await resp.json();
@@ -769,7 +767,12 @@ async function scanAll() {
         });
         const sd = await sr.json();
         if (sd.duplicate) {
-            if (typeof showNotification === 'function') showNotification(sd.message || '已有检测在跑', 'warning');
+            if (sd.task_type !== 'dup_scan_all') {
+                // 别的检测任务在跑：不能跟踪它的结果（结构不匹配），提示后直接退出
+                if (typeof showNotification === 'function') showNotification(sd.message || '另一项全库检测正在进行中，请等它完成后再试', 'warning');
+                return;
+            }
+            if (typeof showNotification === 'function') showNotification('重复检测已在进行中，正在跟踪进度', 'warning');
         }
         if (!sd.task_id) throw new Error(sd.message || '启动失败');
 

@@ -964,7 +964,14 @@
                 });
                 const startData = await startResp.json();
 
-                if (!startData.success || !startData.task_id) {
+                if (startData.duplicate) {
+                    if (startData.task_type === 'media_scan_all' && startData.task_id) {
+                        showNotification('媒体检测已在进行中，正在跟踪进度', 'warning');
+                    } else {
+                        showNotification(startData.message || '另一项全库检测正在进行中，请等它完成后再试', 'warning');
+                        return;
+                    }
+                } else if (!startData.success || !startData.task_id) {
                     showNotification('扫描启动失败: ' + (startData.message || '未知错误'), 'error');
                     return;
                 }
@@ -993,7 +1000,9 @@
                         const resultResp = await fetch(`/api/task/${taskId}/result`);
                         const data = await resultResp.json();
 
-                        if (data.success) {
+                        if (data.success && !Array.isArray(data.results)) {
+                            showNotification(data.message || '检测结果与媒体检测不匹配，请重新扫描', 'error');
+                        } else if (data.success) {
                             scanResults = data.results || [];
                             renderResults(scanResults);
                             updateProgress(100, '扫描完成！', data.total_checked, data.total_checked);
@@ -1239,19 +1248,15 @@
         }
         
         function clearCache() {
-            if (confirm('清除媒体检测缓存？')) {
-                fetch('/clear_chapter_cache', {method: 'POST'})
-                    .then(() => showNotification('缓存已清除', 'success'))
-                    .catch(() => showNotification('清除失败', 'error'));
-            }
+            fetch('/clear_chapter_cache', {method: 'POST'})
+                .then(() => showNotification('缓存已清除', 'success'))
+                .catch(() => showNotification('清除失败', 'error'));
         }
         
         function confirmClearAll() {
-            if (confirm('清空所有检测结果？')) {
-                scanResults = [];
-                renderResults([]);
-                showNotification('已清空结果', 'success');
-            }
+            scanResults = [];
+            renderResults([]);
+            showNotification('已清空结果', 'success');
         }
                 
         // 注入动画
@@ -1444,8 +1449,7 @@
         // 移除忽略
         async function removeIgnore(filePath) {
             const decodedPath = decodeURIComponent(filePath);
-            if (!confirm(`确定要取消忽略 "${getBasename(decodedPath)}" 吗？`)) return;
-            
+
             try {
                 const response = await fetch('/api/media/ignore/remove', {
                     method: 'POST',
@@ -1469,8 +1473,6 @@
 
         // 清空所有忽略
         async function clearAllIgnores() {
-            if (!confirm('确定要清空所有忽略项吗？')) return;
-            
             try {
                 const response = await fetch('/api/media/ignore/clear', {
                     method: 'POST'

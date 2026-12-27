@@ -1035,6 +1035,9 @@
                 if (!data.success) {
                     throw new Error(data.message || '扫描失败');
                 }
+                if (!Array.isArray(data.results)) {
+                    throw new Error('检测结果与章节检测不匹配，请重新扫描');
+                }
 
                 allResults = data.results || [];
                 document.getElementById('problemCount').textContent =
@@ -1094,14 +1097,18 @@
                 const startData = await startResp.json();
 
                 if (startData.duplicate) {
-                    if (typeof showNotification === 'function') {
-                        showNotification(startData.message || '检测已在进行中', 'warning');
-                    }
-                    if (startData.task_id) {
+                    // 只有同一项检测的任务才能跟踪；跟到别的检测会拿到不匹配的结果
+                    if (startData.task_type === 'chapter_scan_all' && startData.task_id) {
+                        if (typeof showNotification === 'function') {
+                            showNotification('章节检测已在进行中，正在跟踪进度', 'warning');
+                        }
                         await pollScanResult(startData.task_id);
                         return;
                     }
-                    throw new Error(startData.message || '检测已在进行中');
+                    if (typeof showNotification === 'function') {
+                        showNotification(startData.message || '另一项全库检测正在进行中，请等它完成后再试', 'warning');
+                    }
+                    return;
                 }
                 if (!startData.success || !startData.task_id) {
                     throw new Error(startData.message || '检测启动失败');
@@ -1461,12 +1468,14 @@
         }
 
         function confirmClearAll() {
-            if (!confirm('清空所有检测结果？')) return;
             allResults = [];
             expandedPaths.clear();
             document.getElementById('problemCount').textContent = '0';
             updateTotals();
             renderResults();
+            if (typeof showNotification === 'function') {
+                showNotification('已清空结果', 'success');
+            }
         }
 
         // ---------- 忽略列表 ----------
@@ -1639,8 +1648,6 @@
 
         async function removeIgnore(filePath) {
             const decoded = decodeURIComponent(filePath);
-            const name = decoded.split(/[\\/]/).pop() || decoded;
-            if (!confirm(`取消忽略「${name}」？以后扫描会重新检查这本。`)) return;
 
             try {
                 const resp = await fetch('/api/txt/chapter_ignore/remove', {
@@ -1668,7 +1675,6 @@
         }
 
         async function clearAllIgnores() {
-            if (!confirm('清空整个忽略列表？清空后这些书会重新参与扫描。')) return;
             try {
                 const resp = await fetch('/api/txt/chapter_ignore/clear', { method: 'POST' });
                 const data = await resp.json();
