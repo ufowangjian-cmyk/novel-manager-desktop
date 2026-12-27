@@ -5349,7 +5349,9 @@ def api_report_reading_page():
     """无缝翻页（AutoPager 式）用：用户真正读到某页时上报页码。
 
     预加载的页用 autoload=1 跳过写入，避免进度虚高；用户滚到哪页，
-    前端就把那页的 page 报上来。只更新 page / timestamp，不动其它字段。
+    前端就把那页的 page 报上来。更新 page / total_pages / timestamp；
+    跨章时同步更新续读锚点 line_number / chapter_text（历史卡片的章节名、
+    「继续阅读」的落点都读这两个字段），其余字段不动。
     """
     data = request.get_json(silent=True) or {}
     file_path = _resolve_novel_path((data.get('file_path') or '').strip())
@@ -5369,8 +5371,39 @@ def api_report_reading_page():
         # 还没有阅读记录（没经过正常翻页），忽略即可
         return jsonify({'success': True, 'updated': False})
 
+    def _opt_int(key, fallback):
+        if data.get(key) is None:
+            return fallback
+        try:
+            return int(data.get(key))
+        except (TypeError, ValueError):
+            return fallback
+
     record['page'] = page
+    record['total_pages'] = _opt_int('total_pages', record.get('total_pages'))
     record['timestamp'] = time.time()
+
+    # 跨章续读：同步更新续读锚点 line_number / chapter_text。
+    # 历史卡片的章节名和「继续阅读」的落点（/continue 用 line_number + page）
+    # 都读这两个字段；只改 page 的话，无缝读到第 5 章退出后历史仍显示第 1 章、
+    # 续读也被打回第 1 章（2026-12-27 修，与 NAS 版同源）。
+    # 本机版记录不存 chapter_index，用「上报章节的标题行 vs 记录锚点行」判断跨章。
+    chapter_index = _opt_int('chapter_index', None)
+    if chapter_index is not None:
+        try:
+            detail_info = parse_novel_details(file_path)
+            chapters = detail_info.get('all_chapters') or []
+            if 0 <= chapter_index < len(chapters):
+                ch = chapters[chapter_index]
+                ch_line = int(ch.get('line_number') or 0)
+                if ch_line and ch_line != int(record.get('line_number') or 0):
+                    record['line_number'] = ch_line
+                    record['chapter_text'] = ch.get('text') or record.get('chapter_text') or '正文'
+                    record['is_virtual'] = (len(chapters) == 1
+                                            and chapters[0].get('text') == '全文阅读')
+        except Exception as e:
+            logger.warning(f"更新续读锚点失败（不影响页码上报）: {e}")
+
     save_reading_records(records)
     return jsonify({'success': True, 'updated': True, 'page': page})
 

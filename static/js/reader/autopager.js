@@ -29,8 +29,10 @@
     // {url, type}  type: 'page' | 'chapter' | null（到底）
     var nextTarget = null;
     var exhausted = false;         // 已到全书末尾，停止一切加载
-    // 位置映射：按 DOM 顺序，每段记录 {count, page, chapterIndex, totalChapters, totalPages}
-    // 本机版转换是 in-place 不会重建节点，这里沿用统一结构方便维护。
+    // 位置映射：按 DOM 顺序，每段记录 {count, page, chapterIndex, totalChapters, totalPages, lines}
+    // lines 直接持有追加时的 .content-line 元素引用：转换链是 in-place 的、不重建节点；
+    // 画廊分组（groupConsecutiveImages）会删掉整行节点，用 isConnected 剔除即可。
+    // count 只作统计（autopagerDebug.loadedPages），不再参与映射。
     var segments = [];
 
     function getAppData() {
@@ -93,15 +95,11 @@
         if (typeof groupConsecutiveImages === 'function') {
             try { groupConsecutiveImages(content, window.readerCfgGalleryMin); } catch (e) {}
         }
-        // 追加段的行引用必须在这里补建（2026-12-19 修）：
-        // segments 里新段的 lines 是空的，只有 rebuildLineRefs 会填。
-        // 原来只在 init 里调过一次，于是 loadNext 里取锚点
-        // lastSeg.lines[0] 永远是 undefined，跨章分隔装饰走兜底 appendChild
-        // 落到新章末尾 —— 表现为「第1→2章之间没有分隔符，第2章之后才有」
-        // （分隔符整体晚一章）。reportCurrentPage 也因此只认第一段，
-        // 后面读到的页码不上报。NAS 版 postProcess 里就有这一句，本机版漏了。
-        // 放在画廊归组之后：归组会搬走/移除图片行，此时建映射才和真实 DOM 一致。
-        rebuildLineRefs();
+        // 画廊分组会把整行 .content-line 搬进画廊并删除原节点，
+        // 分组之后剔除失效引用，上报才不会定位到错误的段。
+        // （历史：2026-12-19 曾修过「新段 lines 为空导致分隔符晚一章、
+        // 后续页码不上报」；现在 loadNext/init 直接持有行引用，不再有该问题。）
+        pruneLineRefs();
         if (typeof styleChapterTitles === 'function') {
             try { styleChapterTitles(); } catch (e) {}
         }
@@ -250,15 +248,13 @@
         }
     }
 
-    // 重建 segments → DOM 映射：按当前 .content-line 顺序给每段分配 el 列表
-    function rebuildLineRefs() {
-        var lines = document.querySelectorAll('#readingContent .content-line');
-        var idx = 0;
+    // 剔除已脱离 DOM 的行引用（画廊分组会删除整行节点）。
+    // 不再按行数重排映射：转换链 in-place 不重建节点，直接引用天然正确；
+    // 按 count 重排反而会在画廊删行后把后一段的行错配给前一段。
+    function pruneLineRefs() {
         segments.forEach(function (seg) {
-            seg.lines = [];
-            for (var k = 0; k < seg.count && idx < lines.length; k++, idx++) {
-                seg.lines.push(lines[idx]);
-            }
+            if (!seg.lines) return;
+            seg.lines = seg.lines.filter(function (el) { return el.isConnected; });
         });
     }
 
@@ -272,6 +268,8 @@
             if (!seg.lines) continue;
             for (var i = 0; i < seg.lines.length; i++) {
                 var rect = seg.lines[i].getBoundingClientRect();
+                // 隐藏 / 尚未剔除的已移除行：rect 全 0 会误命中判定条件，跳过
+                if (rect.width === 0 && rect.height === 0) continue;
                 if (rect.top <= threshold && rect.bottom >= 0) { best = seg; break; }
             }
         }
@@ -328,6 +326,7 @@
 
                 var content = document.getElementById('readingContent');
                 var addedLines = 0;
+                var segLines = [];
                 // 本次加载是否跨章（advanceTarget 会更新 nextTarget，故先记下）
                 var isChapterJump = !!(nextTarget && nextTarget.type === 'chapter');
 
@@ -335,15 +334,17 @@
                     content.appendChild(node);
                     if (node.classList && node.classList.contains('content-line')) {
                         addedLines++;
+                        segLines.push(node);
                     }
                 });
+                // 记录这一段来自哪一页/哪一章，lines 直接持有本段行节点引用
                 segments.push({
                     count: addedLines,
                     page: result.page,
                     chapterIndex: result.chapterIndex,
                     totalChapters: result.totalChapters,
                     totalPages: result.totalPages,
-                    lines: []
+                    lines: segLines
                 });
 
                 advanceTarget(result);
@@ -439,16 +440,18 @@
         var ci = app.chapterIndex === '' ? null : parseInt(app.chapterIndex, 10);
         var tc = parseInt(app.totalChapters, 10) || 0;
         var content = document.getElementById('readingContent');
-        var firstCount = content ? content.querySelectorAll('.content-line').length : 0;
+        var firstLines = content
+            ? Array.prototype.slice.call(content.querySelectorAll('.content-line'))
+            : [];
         segments.push({
-            count: firstCount,
+            count: firstLines.length,
             page: firstPage,
             chapterIndex: ci,
             totalChapters: tc,
             totalPages: parseInt(app.totalPages, 10) || 0,
-            lines: []
+            lines: firstLines
         });
-        rebuildLineRefs();
+        pruneLineRefs();
         reportCurrentPage.lastSig = null;
         nextTarget = readInitialTarget();
         exhausted = !nextTarget;
