@@ -209,9 +209,6 @@ DEFAULT_CONFIG = {
         # 启动时预加载最近阅读的书（桌面版专属：内存充裕，开机即续读）
         "preload_recent_enabled": True,
         "preload_recent_count": 5,
-        "auto_backup_enabled": True,
-        "backup_interval_days": 7,
-        "max_backups": 5,
         "debug_mode": False,
         "auto_tag_enabled": True,
         "enable_derived_tags": True,
@@ -5951,8 +5948,7 @@ def save_config_api():
                 current_config[key] = new_config[key]
 
         for key in ('app_port', 'per_page', 'words_per_page', 'gallery_min_images', 'max_file_size_mb',
-                    'max_tags_display', 'scan_interval_hours', 'backup_interval_days',
-                    'max_backups', 'preload_recent_count'):
+                    'max_tags_display', 'scan_interval_hours', 'preload_recent_count'):
             if key in current_config:
                 try:
                     current_config[key] = int(current_config[key])
@@ -9008,8 +9004,9 @@ def api_txt_health_check():
     result = check_txt_health(file_path, checks=checks, intro_too_long=intro_too_long)
     # 「重新检测」始终实检，不读缓存；检完把结果写回缓存
     cache = _check_cache_load()
-    _cache_put(cache, 'health', _checks_signature(checks, intro_too_long), file_path, result)
-    _check_cache_save(cache)
+    health_sig = _checks_signature(checks, intro_too_long)
+    _cache_put(cache, 'health', health_sig, file_path, result)
+    _check_cache_save(cache, [('health', health_sig)])
     return jsonify({'success': True, 'result': result})
 
 
@@ -9041,8 +9038,13 @@ def _check_cache_load():
     return data if isinstance(data, dict) else {}
 
 
-def _check_cache_save(cache):
-    save_json_file(CHECK_CACHE_FILE, cache, indent=1)
+def _check_cache_save(cache, keep_sigs=()):
+    # 保存前先整轮淘汰过期签名（见 _cache_prune_stale）：签名里带着简介阈值、
+    # 规则版本、白名单 mtime，这些参数一变就等于整库换了一批键，旧键永远命中
+    # 不了。不在这里淘汰的话，攒几轮就是上百 MB，而且只会越来越多。
+    _cache_prune_stale(cache, keep_sigs)
+    # 缓存只给程序自己读，不做缩进：同样内容少约 40% 体积，原子写盘也更快。
+    save_json_file(CHECK_CACHE_FILE, cache, indent=None)
 
 
 def _checks_signature(checks, intro_too_long=None):
@@ -9112,6 +9114,54 @@ def _cache_prune(cache, valid_paths):
     """清掉书架上已不存在的书的缓存条目，防止 check_cache.json 无限膨胀。"""
     for key in [k for k in cache if k.split('|', 2)[-1] not in valid_paths]:
         del cache[key]
+
+
+# 每个 kind（health / chapter）保留最近几轮「签名」。
+# 缓存键是 kind|签名|路径，签名里混着简介偏长阈值、检测规则版本、白名单 mtime
+# 这些会变的参数——改一次就等于整库换一批键。旧键再也不会被命中，而
+# _cache_prune 只清理「书已不存在」的条目，不管签名过期，所以历史上每一轮
+# 调整都会留下一整份全库结果（实测 12 轮 = 51551 条 = 173 MB）。
+# 这里改为每次保存前统一瘦身，无需手动清理。
+CHECK_CACHE_KEEP_ROUNDS = 2
+
+
+def _cache_prune_stale(cache, keep_sigs=(), keep=CHECK_CACHE_KEEP_ROUNDS):
+    """按 (kind, 签名) 整轮淘汰过期缓存，同一 kind 只留最近 keep 轮。
+
+    - checked_at 是 'YYYY-MM-DD HH:MM:SS'，同格式字符串可直接比较先后；
+    - keep_sigs 是本次正在用的签名，必须保留，否则刚写进去的会被自己删掉；
+    - 键固定三段 kind|签名|路径，签名内部不允许出现 '|'（否则这里会切错段）。
+    """
+    rounds = {}
+    for key, entry in cache.items():
+        parts = key.split('|', 2)
+        if len(parts) != 3:
+            continue
+        kind, sig = parts[0], parts[1]
+        checked_at = entry.get('checked_at') if isinstance(entry, dict) else None
+        checked_at = checked_at or ''
+        info = rounds.get((kind, sig))
+        if info is None:
+            rounds[(kind, sig)] = [checked_at, [key]]
+        else:
+            if checked_at > info[0]:
+                info[0] = checked_at
+            info[1].append(key)
+
+    protected = set(keep_sigs or ())
+    by_kind = {}
+    for (kind, sig), (checked_at, keys) in rounds.items():
+        by_kind.setdefault(kind, []).append((checked_at, sig, keys))
+
+    for kind, items in by_kind.items():
+        items.sort(key=lambda item: item[0], reverse=True)
+        alive = {sig for _, sig, _ in items[:keep]}
+        alive |= {sig for k, sig in protected if k == kind}
+        for _, sig, keys in items:
+            if sig in alive:
+                continue
+            for key in keys:
+                cache.pop(key, None)
 
 
 def run_txt_health_scan_all_task(task_id, checks=None, intro_too_long=None):
@@ -9248,7 +9298,7 @@ def run_txt_health_scan_all_task(task_id, checks=None, intro_too_long=None):
                                    message=f'检测中：{os.path.basename(remaining[-1][0])[:30]}')
 
         _cache_prune(cache, set(novel_map))
-        _check_cache_save(cache)
+        _check_cache_save(cache, [('health', health_sig)])
 
         def severity_score(item):
             score = 0
@@ -9679,10 +9729,9 @@ def api_txt_chapter_check():
                                   rest_limits=opts, checks=checks)
     # 「重新检测」始终实检，不读缓存；检完把结果写回缓存
     cache = _check_cache_load()
-    _cache_put(cache, 'chapter',
-               _chapter_cache_signature(checks, opts['rest_limit'], opts),
-               file_path, result)
-    _check_cache_save(cache)
+    chapter_sig = _chapter_cache_signature(checks, opts['rest_limit'], opts)
+    _cache_put(cache, 'chapter', chapter_sig, file_path, result)
+    _check_cache_save(cache, [('chapter', chapter_sig)])
     result['title'] = _novel_title_for_path(file_path)
     result['problem_count'] = len(result['problems'])
     result['missing_count'] = (result.get('missing') or {}).get('gap_count', 0)
@@ -9771,7 +9820,7 @@ def run_chapter_scan_all_task(task_id, rest_limit=None, checks=None, rest_limits
             push_progress(file_path)
 
         _cache_prune(cache, {n.get('file_path') for n in novels})
-        _check_cache_save(cache)
+        _check_cache_save(cache, [('chapter', chapter_sig)])
 
         results.sort(key=lambda x: (x.get('missing_count') or 0,
                                     len(x.get('problems') or [])), reverse=True)

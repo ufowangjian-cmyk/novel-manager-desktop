@@ -261,7 +261,6 @@ python novel-manager.py
 | `auto_save_progress` | `true` | 自动保存阅读进度 |
 | `auto_tag_enabled` | `true` | 启用自动打标签 |
 | `enable_derived_tags` | `true` | 启用标签派生 |
-| `auto_backup_enabled` | `true` | 启用自动备份 |
 | `debug_mode` | `false` | 输出 DEBUG 级日志 |
 
 ---

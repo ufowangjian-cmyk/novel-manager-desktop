@@ -209,9 +209,6 @@ async function saveAllConfig() {
         auto_scan_on_start: document.getElementById('auto_scan_on_start').checked,
         preload_recent_enabled: document.getElementById('preload_recent_enabled')?.checked ?? true,
         preload_recent_count: parseInt(document.getElementById('preload_recent_count')?.value ?? 5),
-        auto_backup_enabled: document.getElementById('auto_backup_enabled').checked,
-        backup_interval_days: parseInt(document.getElementById('backup_interval_days').value),
-        max_backups: parseInt(document.getElementById('max_backups').value),
         debug_mode: document.getElementById('debug_mode').checked,
         auto_tag_enabled: document.getElementById('auto_tag_enabled')?.checked ?? true,
         enable_derived_tags: document.getElementById('enable_derived_tags')?.checked ?? true,
@@ -357,9 +354,6 @@ function exportConfig() {
         auto_scan_on_start: document.getElementById('auto_scan_on_start').checked,
         preload_recent_enabled: document.getElementById('preload_recent_enabled')?.checked ?? true,
         preload_recent_count: parseInt(document.getElementById('preload_recent_count')?.value ?? 5),
-        auto_backup_enabled: document.getElementById('auto_backup_enabled').checked,
-        backup_interval_days: parseInt(document.getElementById('backup_interval_days').value),
-        max_backups: parseInt(document.getElementById('max_backups').value),
         debug_mode: document.getElementById('debug_mode').checked,
     };
 
@@ -405,9 +399,6 @@ function importConfig() {
                 document.getElementById('max_tags_display').value = config.max_tags_display || 3;
                 document.getElementById('date_format').value = config.date_format || 'YYYY-MM-DD';
                 document.getElementById('auto_scan_on_start').checked = config.auto_scan_on_start !== false;
-                document.getElementById('auto_backup_enabled').checked = config.auto_backup_enabled !== false;
-                document.getElementById('backup_interval_days').value = config.backup_interval_days || 7;
-                document.getElementById('max_backups').value = config.max_backups || 5;
                 document.getElementById('debug_mode').checked = config.debug_mode === true;
                 document.getElementById('auto_tag_enabled').checked = config.auto_tag_enabled !== false;
                 document.getElementById('enable_derived_tags').checked = config.enable_derived_tags !== false;

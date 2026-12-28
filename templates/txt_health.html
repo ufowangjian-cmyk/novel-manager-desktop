@@ -677,43 +677,71 @@
         body.dark-mode .issue-section-title {
             color: #cbd5e1;
         }
-        /* 检测项目勾选栏 */
+        /* 检测项目勾选栏：左侧分类名 + 右侧项目，逐行对齐 */
         .check-items-bar {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px 16px;
-            padding: 10px 14px;
+            padding: 12px 14px;
             margin-bottom: 10px;
             background: rgba(102, 126, 234, 0.08);
             border-radius: 10px;
             font-size: 13px;
         }
-        /* 检测项分组：基础 / 文字 / 符号与乱码 */
-        .check-group {
+        .check-bar-head {
             display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px 14px;
-            padding-left: 12px;
-            border-left: 2px solid rgba(102, 126, 234, 0.3);
-        }
-        .check-group-name {
-            font-size: 11px;
-            font-weight: 600;
-            color: #7c8db5;
-            letter-spacing: 1px;
-        }
-        body.dark-mode .check-group {
-            border-left-color: rgba(102, 126, 234, 0.5);
-        }
-        body.dark-mode .check-group-name {
-            color: #8fa3cc;
+            align-items: baseline;
+            gap: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(102, 126, 234, 0.18);
         }
         .check-items-label { font-weight: 600; color: #4a5568; }
-        .check-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: #4a5568; }
-        .check-item input { cursor: pointer; margin: 0; }
+        .check-rows { display: flex; flex-direction: column; }
+        /* 分类名固定 72px 一列，项目统一从同一竖线起排 */
+        .check-row {
+            display: grid;
+            grid-template-columns: 72px 1fr;
+            align-items: center;
+            gap: 4px 10px;
+            padding: 6px 0;
+        }
+        .check-row + .check-row { border-top: 1px dashed rgba(102, 126, 234, 0.16); }
+        .check-group-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: #6b7a99;
+            letter-spacing: .5px;
+        }
+        .check-row-items { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+        .check-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: #4a5568; white-space: nowrap; }
+        .check-item input { cursor: pointer; margin: 0; accent-color: #667eea; }
+        .check-item-plain { cursor: default; }
         .check-items-hint { color: #8a94a6; font-size: 12px; }
+        .check-num-input {
+            width: 66px;
+            padding: 2px 6px;
+            border-radius: 6px;
+            border: 1px solid rgba(102, 126, 234, .35);
+            background: rgba(255, 255, 255, .75);
+            color: inherit;
+            font: inherit;
+            text-align: center;
+        }
+        .check-bar-foot {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(102, 126, 234, 0.18);
+            color: #8a94a6;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        body.dark-mode .check-items-label { color: #cbd5e1; }
+        body.dark-mode .check-group-name { color: #8fa3cc; }
+        body.dark-mode .check-item { color: #e2e8f0; }
+        body.dark-mode .check-bar-head,
+        body.dark-mode .check-bar-foot { border-color: rgba(255, 255, 255, .1); }
+        body.dark-mode .check-row + .check-row { border-top-color: rgba(255, 255, 255, .1); }
+        body.dark-mode .check-num-input {
+            background: rgba(255, 255, 255, .08);
+            border-color: rgba(255, 255, 255, .18);
+        }
 
         /* ===== 忽略列表 ===== */
         .btn-ignore {
@@ -848,36 +876,47 @@
         
         <!-- 检测项目：默认全选，手动点「开始扫描」才开跑 -->
         <div class="check-items-bar" id="checkItemsBar">
-            <span class="check-items-label">🔧 检测项目</span>
-            <div class="check-group">
-                <span class="check-group-name">基础</span>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="encoding" checked> 编码 / BOM</label>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="line_endings" checked> 换行符</label>
+            <div class="check-bar-head">
+                <span class="check-items-label">🔧 检测项目</span>
+                <span class="check-items-hint">默认全选 · 只勾需要的项目能快很多</span>
             </div>
-            <div class="check-group">
-                <span class="check-group-name">文字</span>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="fullwidth" checked> 全角字母/数字</label>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="fake_space" checked> 假空格<span class="check-items-hint">（Tab）</span></label>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="traditional" checked> 繁体字残留<span class="check-items-hint">（白名单）</span></label>
+            <div class="check-rows">
+                <div class="check-row">
+                    <span class="check-group-name">基础</span>
+                    <div class="check-row-items">
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="encoding" checked> 编码 / BOM</label>
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="line_endings" checked> 换行符</label>
+                    </div>
+                </div>
+                <div class="check-row">
+                    <span class="check-group-name">文字</span>
+                    <div class="check-row-items">
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="fullwidth" checked> 全角字母/数字</label>
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="fake_space" checked> 假空格 <span class="check-items-hint">Tab</span></label>
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="traditional" checked> 繁体字残留 <span class="check-items-hint">白名单</span></label>
+                    </div>
+                </div>
+                <div class="check-row">
+                    <span class="check-group-name">内容</span>
+                    <div class="check-row-items">
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="intro" checked> 简介提取 <span class="check-items-hint">详情页那段取对没有</span></label>
+                        <span class="check-item check-item-plain" title="简介超过这个字数才提醒「偏长」；改完直接点「开始扫描」生效">
+                            <input type="number" id="introTooLongInput" class="check-num-input" min="200" max="20000" step="100" value="1500">
+                            <span class="check-items-hint">字以上才提醒偏长</span>
+                        </span>
+                    </div>
+                </div>
+                <div class="check-row">
+                    <span class="check-group-name">符号与乱码</span>
+                    <div class="check-row-items">
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="corner_quotes" checked> 方角引号 <span class="check-items-hint">「」</span></label>
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="brackets" checked> 符号未成对</label>
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="separators" checked> 分隔符残留 <span class="check-items-hint">阅读页渲染不出</span></label>
+                        <label class="check-item"><input type="checkbox" class="health-check-item" value="suspicious" checked> 乱码与可疑字符 <span class="check-items-hint">最慢</span></label>
+                    </div>
+                </div>
             </div>
-            <div class="check-group">
-                <span class="check-group-name">内容</span>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="intro" checked> 简介提取<span class="check-items-hint">（详情页那段取对没有）</span></label>
-                <label class="check-item" title="简介超过这个字数才提醒「偏长」；改完直接点「开始扫描」生效">
-                    <input type="number" id="introTooLongInput" min="200" max="20000" step="100" value="1500"
-                           style="width:68px;padding:2px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;">
-                    <span class="check-items-hint">字以上才提醒偏长</span>
-                </label>
-            </div>
-            <div class="check-group">
-                <span class="check-group-name">符号与乱码</span>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="corner_quotes" checked> 方角引号<span class="check-items-hint">（「」）</span></label>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="brackets" checked> 符号未成对</label>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="separators" checked> 分隔符残留<span class="check-items-hint">（阅读页渲染不出）</span></label>
-                <label class="check-item"><input type="checkbox" class="health-check-item" value="suspicious" checked> 乱码与可疑字符<span class="check-items-hint">（最慢）</span></label>
-            </div>
-            <span class="check-items-hint" style="margin-left:auto;">💡 词组批量转换（拚命→拼命 等）在「修复此文件 / 一键修复」弹窗的「放心词表转换」里</span>
-            <span class="check-items-hint">只勾需要的项目能快很多</span>
+            <div class="check-bar-foot">💡 词组批量转换（拚命→拼命 等）在「修复此文件 / 一键修复」弹窗的「放心词表转换」里</div>
         </div>
 
         <!-- 控制栏 -->
