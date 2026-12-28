@@ -614,6 +614,50 @@ def get_file_hash(file_path):
     return value
 
 
+def find_line_by_text(file_path, text, limit=50000):
+    """按文本找到它现在是第几行（1-based），找不到或不确定返回 None。
+
+    用途：文件被修改后（前面插入/删除行，行号整体漂移），用阅读记录里的
+    章节标题把 line_number 拉回正确章节。分两级：
+      1. 整行精确匹配——记录里的章节名与文件当前标题完全一致，最可靠；
+      2. 退一步「互相包含」且候选唯一——文件里给标题加了/去了后缀时也能找回
+         （实测：记录是「第28章：xxx【11P+7P】」，文件已是「第28章：xxx」）。
+    候选多于一条（如「第二章」同时对应（上）（中）（下））就放弃：宁可不动，
+    也不要把章节猜错。只扫前 limit 行，避免超大文件整本过一遍。
+    """
+    if not text:
+        return None
+    target = text.strip()
+    if not target:
+        return None
+    read_encoding = None
+    try:
+        read_encoding = detect_encoding(file_path)
+        # 第一级：整行精确
+        with open(file_path, 'r', encoding=read_encoding, errors='ignore') as f:
+            for i, line in enumerate(f):
+                if line.strip() == target:
+                    return i + 1
+                if i > limit:
+                    break
+        # 第二级：互相包含，候选必须唯一；限行长避免匹配到正文长句
+        max_len = len(target) + 20
+        candidates = []
+        with open(file_path, 'r', encoding=read_encoding, errors='ignore') as f:
+            for i, line in enumerate(f):
+                s = line.strip()
+                if s and len(s) <= max_len and (s in target or target in s):
+                    candidates.append(i + 1)
+                    if len(candidates) > 1:
+                        return None
+                if i > limit:
+                    break
+        return candidates[0] if candidates else None
+    except Exception as e:
+        logger.warning(f"按文本恢复行号失败：{e}")
+    return None
+
+
 LINE_INDEX_STEP = 1000
 LINE_INDEX_MAX = 100
 LINE_BREAK_RE = re.compile(r'\r\n|\r|\n')
@@ -4998,6 +5042,24 @@ def read_chapter(file_path, line_number):
         is_autoload = request.args.get('autoload') == '1'
         current_file_hash = get_file_hash(file_path)
 
+        # ===== 阅读记录版本校验（2026-12-28） =====
+        # 记录里存 file_hash（大小+mtime 指纹）。文件被改过（前面插入/删除行）时，
+        # line_number 与 page 都会整体漂移。原先只有「chapter_cache 命中且哈希不同」
+        # 才会触发章节名恢复——进程重启或今天第一次打开这本书时缓存是空的，
+        # 检测不到改动，旧行号就一直沿用。这里改成按记录里的哈希判断，不依赖内存缓存：
+        #   记录无 file_hash → 只补写哈希，line_number / page 一概不动（平滑迁移）
+        #   哈希不一致     → 用章节名找回 line_number，page 归 1（旧页码已不可信）
+        # 预加载（autoload）请求不参与：它的页码来自当前会话的连续翻页，校正会打乱。
+        file_key = file_path.replace('\\', '/')
+        progress_all = None
+        progress_record = {}
+        version_changed = False
+        if not is_autoload:
+            progress_all = load_reading_records()
+            progress_record = progress_all.get(file_key) or {}
+            record_hash = progress_record.get('file_hash') or ''
+            version_changed = bool(record_hash) and record_hash != current_file_hash
+
         cache_cleared = False
         cached_info = chapter_cache.get(file_path)
         if cached_info is not None:
@@ -5021,29 +5083,24 @@ def read_chapter(file_path, line_number):
                 print(f"🗑️ 清除损坏的标签缓存（简介无效）: {os.path.basename(file_path)}")
                 del tag_parse_cache[file_path]
 
-        if cache_cleared:
-            records = load_reading_records()
-            file_key = file_path.replace('\\', '/')
-            old_chapter_text = records.get(file_key, {}).get('chapter_text', '')
-            if old_chapter_text:
-                found = False
-                read_encoding = detect_encoding(file_path)
-                try:
-                    with open(file_path, 'r', encoding=read_encoding, errors='ignore') as f:
-                        for i, line in enumerate(f):
-                            if line.strip() == old_chapter_text.strip():
-                                line_number = i + 1
-                                found = True
-                                print(f"✅ 智能恢复章节: '{old_chapter_text[:30]}...' -> 行{line_number}")
-                                break
-                            if i > 50000:
-                                break
-                    if not found:
-                        print("⚠️ 未找到原章节，从第1行开始")
-                        line_number = 1
-                except Exception as e:
-                    print(f"⚠️ 智能恢复章节失败：{e}")
-                    line_number = 1
+        # 章节名恢复：章节标题行几乎不会被改，按整行文本找回它现在的行号。
+        # 除内存缓存检测到改动（cache_cleared）外，记录哈希与当前文件不符
+        # （version_changed，进程重启后依然成立）也要恢复一次。
+        if cache_cleared or version_changed:
+            old_chapter_text = progress_record.get('chapter_text', '')
+            restored = find_line_by_text(file_path, old_chapter_text)
+            if restored:
+                line_number = restored
+                print(f"✅ 智能恢复章节: '{old_chapter_text[:30]}...' -> 行{line_number}")
+            elif old_chapter_text:
+                # 找不到就不动行号：宁可停在原位置附近（章节通常还是对的），
+                # 也不要打回全书第 1 行——页码已经归 1，重新读这一章即可。
+                print("⚠️ 未匹配到原章节，保留原行号，页码回到章首")
+
+        if version_changed:
+            # 旧页码对应的行已经不可信：从章首重新开始，宁可重读章头几千字，
+            # 也不要跳到一个不确定的位置。校正结果在下面写回记录（含新哈希）。
+            page = 1
 
         detail_info = parse_novel_details(file_path)
         encoding = detail_info.get('encoding') or detect_encoding(file_path)
@@ -5221,7 +5278,8 @@ def read_chapter(file_path, line_number):
         chapter_text = '全文阅读' if is_virtual_chapter else (current_chapter['text'] if current_chapter else '正文')
 
         if CONFIG.get('auto_save_progress', True) and not is_autoload:
-            records = load_reading_records()
+            # 复用上面已加载的全量记录，省一次 JSON 读取（每次翻页都会走到这里）
+            records = progress_all if progress_all is not None else load_reading_records()
             file_key = file_path.replace('\\', '/')
             records[file_key] = {
                 'title': base_info['title'],
@@ -5232,7 +5290,9 @@ def read_chapter(file_path, line_number):
                 'file_path': file_path,
                 'page': page,
                 'total_pages': total_pages,
-                'is_virtual': is_virtual_chapter
+                'is_virtual': is_virtual_chapter,
+                # 这条进度对应的文件版本（大小+mtime）：下次进来据此判断文件是否被改过
+                'file_hash': current_file_hash
             }
             save_success = save_reading_records(records)
         elif is_autoload:
@@ -5388,6 +5448,13 @@ def api_report_reading_page():
     if not isinstance(record, dict):
         # 还没有阅读记录（没经过正常翻页），忽略即可
         return jsonify({'success': True, 'updated': False})
+
+    # 记录里的版本哈希与当前文件不符：说明文件改过、分页已重算，这次上报的
+    # page 属于旧分页，写进去会让错位一直延续。直接忽略，等用户重新进页面时
+    # 由 read_chapter 统一校正（章节名恢复 + 页码归 1）。
+    _rec_hash = record.get('file_hash') or ''
+    if _rec_hash and _rec_hash != get_file_hash(file_path):
+        return jsonify({'success': True, 'updated': False, 'stale': True})
 
     def _opt_int(key, fallback):
         if data.get(key) is None:
