@@ -6551,14 +6551,15 @@ def import_tag_rules():
 # 同名不同扩展名的文件会时好时坏；集合只留给别处做并集判断。
 IMAGE_MEDIA_EXT_ORDER = ('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg')
 VIDEO_MEDIA_EXT_ORDER = ('.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi', '.flv', '.wmv')
-AUDIO_MEDIA_EXT_ORDER = ('.mp3', '.m4a', '.wav', '.flac', '.aac', '.ogg', '.wma', '.opus')
+AUDIO_MEDIA_EXT_ORDER = ('.mp3', '.m4a', '.m4b', '.aac', '.wav', '.flac', '.ogg', '.oga', '.opus', '.wma')
 IMAGE_MEDIA_EXTENSIONS = frozenset(IMAGE_MEDIA_EXT_ORDER)
 VIDEO_MEDIA_EXTENSIONS = frozenset(VIDEO_MEDIA_EXT_ORDER)
 AUDIO_MEDIA_EXTENSIONS = frozenset(AUDIO_MEDIA_EXT_ORDER)
 
-# 显式 MIME：只钉视频容器（图片/音频仍交给 mimetypes）。.mov 在各家
-# mimetypes 里答案不一（本机 Python 3.13 给的是非标准的 video/mov）。
-# 实测浏览器按容器嗅探，响应头是 video/quicktime 时 Edge 照常出画面。
+# 显式 MIME：视频容器 + 常见音频都钉住，图片仍交给 mimetypes。.mov 在各家
+# mimetypes 里答案不一（本机 Python 3.13 给的是非标准的 video/mov），.oga /
+# .opus 也不稳定。实测浏览器按内容嗅探，响应头只影响认 MIME 的客户端
+# （iOS/Safari 这类），写对更稳。
 MEDIA_MIME_OVERRIDES = {
     '.mp4': 'video/mp4',
     '.m4v': 'video/x-m4v',
@@ -6568,6 +6569,17 @@ MEDIA_MIME_OVERRIDES = {
     '.avi': 'video/x-msvideo',
     '.flv': 'video/x-flv',
     '.wmv': 'video/x-ms-wmv',
+    # 音频：.m4b 是有声书用的 mp4，.oga 就是 ogg 音频
+    '.mp3': 'audio/mpeg',
+    '.m4a': 'audio/mp4',
+    '.m4b': 'audio/mp4',
+    '.aac': 'audio/aac',
+    '.wav': 'audio/wav',
+    '.flac': 'audio/flac',
+    '.ogg': 'audio/ogg',
+    '.oga': 'audio/ogg',
+    '.opus': 'audio/ogg',
+    '.wma': 'audio/x-ms-wma',
 }
 
 

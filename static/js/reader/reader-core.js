@@ -599,6 +599,28 @@
         return '';
     }
 
+    // 音频的 <source type>：Chromium 对音频比视频宽容（取回后仍按内容嗅探），
+    // 但标错会让解码器按错的容器去解——.ogg 标成 audio/mpeg 会解出 0.36s 的
+    // 假时长（2026-12-28 实测：不写 type 是 2.00s）。所以按扩展名给真实 MIME；
+    // 认不出就不写 type，交给浏览器自己嗅探。
+    function audioMimeHint(audioName) {
+        const match = /\.([a-z0-9]+)$/i.exec(audioName || '');
+        if (!match) return '';
+        const hints = {
+            mp3: 'audio/mpeg',
+            m4a: 'audio/mp4',
+            m4b: 'audio/mp4',
+            aac: 'audio/aac',
+            wav: 'audio/wav',
+            flac: 'audio/flac',
+            ogg: 'audio/ogg',
+            oga: 'audio/ogg',
+            opus: 'audio/ogg',
+            wma: 'audio/x-ms-wma'
+        };
+        return hints[match[1].toLowerCase()] || '';
+    }
+
     // 放不出来时补一句可读提示：缺硬解的 HEVC（或 ProRes）在浏览器里多半是静默失败
     // （一直黑屏），光看 <video> 本身察觉不到原因。两个入口都要兜：
     //   1) error 不冒泡，用捕获阶段监听；且 Chromium 把错误报在 <source>
@@ -655,6 +677,75 @@
             }
         }, true);
     })();
+
+    // 音频放不出来时补一句提示。WMA 这类没有解码器的格式连 error 都不报：
+    // 取源阶段就把 networkState 停在 NETWORK_NO_SOURCE，控件显示 0:00、点播放
+    // 毫无反应（2026-12-28 实测 rs=0 / net=3 / 无任何事件）。所以除了 error，
+    // 还要在元素插入后过几秒复查一次状态。
+    (function bindLocalAudioHint() {
+        const CHECK_DELAY = 6000;
+        const FAIL_TEXT = '这段音频无法在此浏览器播放（多为 WMA 等不支持的编码），转成 MP3 或 M4A 后即可正常收听。';
+
+        function audioOf(el) {
+            if (!el) return null;
+            if (el.tagName === 'AUDIO') return el;
+            if (el.tagName === 'SOURCE' && el.parentNode && el.parentNode.tagName === 'AUDIO') {
+                return el.parentNode;
+            }
+            return null;
+        }
+
+        function figureOf(audio) {
+            return audio && audio.closest ? audio.closest('.local-audio-figure') : null;
+        }
+
+        function showHint(audio) {
+            const figure = figureOf(audio);
+            if (!figure || figure.querySelector('.local-audio-error')) return;
+            const tip = document.createElement('p');
+            tip.className = 'local-audio-error';
+            tip.style.cssText = 'margin:6px 0 0;font-size:12px;line-height:1.6;color:#b45309;';
+            tip.textContent = FAIL_TEXT;
+            figure.appendChild(tip);
+        }
+
+        function check(audio) {
+            if (!audio || !audio.isConnected || !figureOf(audio)) return;
+            // error：容器或编码被明确拒绝；NETWORK_NO_SOURCE：所有 <source> 都被否掉
+            if (audio.error || audio.networkState === 3) showHint(audio);
+        }
+
+        document.addEventListener('error', function (event) {
+            const audio = audioOf(event.target);
+            if (audio) check(audio);
+        }, true);
+
+        // 首次渲染、每次翻页重建正文后，新插入的 <audio> 都要照顾到
+        function sweep() {
+            document.querySelectorAll('.local-audio-figure audio').forEach(function (audio) {
+                if (audio.__nmHintArmed) return;
+                audio.__nmHintArmed = true;
+                if (audio.readyState > 0) return;
+                setTimeout(function () { check(audio); }, CHECK_DELAY);
+            });
+        }
+
+        let sweepTimer = 0;
+        function scheduleSweep() {
+            if (sweepTimer) return;
+            sweepTimer = setTimeout(function () { sweepTimer = 0; sweep(); }, 300);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', scheduleSweep);
+        } else {
+            scheduleSweep();
+        }
+        if (window.MutationObserver && document.body) {
+            new MutationObserver(scheduleSweep).observe(document.body, { childList: true, subtree: true });
+        }
+    })();
+
 
     // 创建本地视频元素
     function createLocalVideoElement(folderPath, videoName, params) {
@@ -810,7 +901,8 @@
         }
         html += '>';
         html += `<audio ${attrs.join(' ')}>`;
-        html += `<source src="${audioUrl}" type="audio/mpeg">`;
+        const audioHint = audioMimeHint(audioName);
+        html += `<source src="${audioUrl}"${audioHint ? ` type="${audioHint}"` : ''}>`;
         html += '您的浏览器不支持音频播放';
         html += '</audio>';
 
