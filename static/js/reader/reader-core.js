@@ -583,6 +583,76 @@
         return result;
     }
 
+    // <source type> 只是「让浏览器判断要不要试」的提示，写错会被直接跳过：
+    // Edge/Chromium 里 canPlayType('video/quicktime') 返回空串，把 .mov 标成
+    // 它真正的 MIME 反而整段不加载（2026-12-28 无头 Edge 实测）。MOV 与 MP4
+    // 同为 ISO BMFF，统一按 video/mp4 交给同一套解复用器；能不能出画面取决于
+    // 编码：H.264/VP9 可以，H.265(HEVC)/ProRes 不行。
+    function videoMimeHint(videoName) {
+        const match = /\.([a-z0-9]+)$/i.exec(videoName || '');
+        if (!match) return 'video/mp4';
+        const ext = match[1].toLowerCase();
+        if (ext === 'webm') return 'video/webm';
+        if (['mp4', 'm4v', 'mov', 'mkv', 'avi', 'flv', 'wmv'].indexOf(ext) !== -1) return 'video/mp4';
+        return '';
+    }
+
+    // 放不出来时补一句可读提示：HEVC/ProRes 的 .mov 在浏览器里多半是静默失败
+    // （一直黑屏），光看 <video> 本身察觉不到原因。两个入口都要兜：
+    //   1) error 不冒泡，用捕获阶段监听；且 Chromium 把错误报在 <source>
+    //      上、<video> 自己不一定收到（2026-12-28 无头 Edge 实测）；
+    //   2) 认不出的编码有时既不报错也不出画面，loadstart 后 10 秒还没元数据
+    //      就按超时算。
+    (function bindLocalVideoHint() {
+        const HINT_TIMEOUT = 10000;
+
+        function videoOf(el) {
+            if (!el) return null;
+            if (el.tagName === 'VIDEO') return el;
+            if (el.tagName === 'SOURCE' && el.parentNode && el.parentNode.tagName === 'VIDEO') {
+                return el.parentNode;
+            }
+            return null;
+        }
+
+        function showHint(video, text) {
+            const figure = video && video.closest && video.closest('.local-video-figure');
+            if (!figure || figure.querySelector('.local-video-error')) return;
+            const tip = document.createElement('p');
+            tip.className = 'local-video-error';
+            tip.style.cssText = 'margin:6px 0 0;font-size:12px;line-height:1.6;color:#b45309;';
+            tip.textContent = text;
+            figure.appendChild(tip);
+        }
+
+        document.addEventListener('error', function (event) {
+            const video = videoOf(event.target);
+            if (!video || !video.closest('.local-video-figure')) return;
+            showHint(video, '这段视频无法在此浏览器播放（多为 H.265/HEVC 或 ProRes 编码），转成 H.264 的 MP4 后即可正常观看。');
+        }, true);
+
+        document.addEventListener('loadstart', function (event) {
+            const video = videoOf(event.target);
+            if (!video || !video.closest('.local-video-figure')) return;
+            setTimeout(function () {
+                if (video.readyState === 0 && !video.error) {
+                    showHint(video, '这段视频迟迟没有出画面，可能是 H.265/HEVC 或 ProRes 编码，浏览器解不了；转成 H.264 的 MP4 后可正常观看。');
+                }
+            }, HINT_TIMEOUT);
+        }, true);
+
+        document.addEventListener('loadedmetadata', function (event) {
+            const video = videoOf(event.target);
+            if (!video || !video.closest('.local-video-figure')) return;
+            // 有元数据却拿不到画面尺寸 = 只有能解码的音轨，视频轨的编码浏览器
+            // 不认识。HEVC 的 .mov 就是这个表现：不报错、进度条会走、画面永远黑
+            // （2026-12-28 无头 Edge 实测：readyState=4 / videoWidth=0）。
+            if (!video.videoWidth) {
+                showHint(video, '这段视频只有声音、没有画面：H.265/HEVC 或 ProRes 编码浏览器解不了，转成 H.264 的 MP4 后可正常观看。');
+            }
+        }, true);
+    })();
+
     // 创建本地视频元素
     function createLocalVideoElement(folderPath, videoName, params) {
         const videoId = 'local_video_' + Math.random().toString(36).substr(2, 9);
@@ -630,7 +700,8 @@
         }
         html += '>';
         html += `<video ${attrs.join(' ')}>`;
-        html += `<source src="${videoUrl}" type="video/mp4">`;
+        const mimeHint = videoMimeHint(videoName);
+        html += `<source src="${videoUrl}"${mimeHint ? ` type="${mimeHint}"` : ''}>`;
         html += '您的浏览器不支持视频播放';
         html += '</video>';
 

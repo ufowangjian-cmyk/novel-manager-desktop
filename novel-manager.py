@@ -6546,9 +6546,29 @@ def import_tag_rules():
 
 
 # ===================== 本地图片/视频/音频 API =====================
-IMAGE_MEDIA_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg'}
-VIDEO_MEDIA_EXTENSIONS = {'.mp4', '.webm', '.mov', '.avi', '.mkv', '.flv', '.wmv'}
-AUDIO_MEDIA_EXTENSIONS = {'.mp3', '.m4a', '.wav', '.flac', '.aac', '.ogg', '.wma', '.opus'}
+# 有序元组：正文标记写 [视频:xxx] 不带扩展名时，按这个顺序拼扩展名找文件。
+# 不能拿集合当解析顺序——set 的遍历顺序随 hash 随机（每次启动可能不同），
+# 同名不同扩展名的文件会时好时坏；集合只留给别处做并集判断。
+IMAGE_MEDIA_EXT_ORDER = ('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg')
+VIDEO_MEDIA_EXT_ORDER = ('.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi', '.flv', '.wmv')
+AUDIO_MEDIA_EXT_ORDER = ('.mp3', '.m4a', '.wav', '.flac', '.aac', '.ogg', '.wma', '.opus')
+IMAGE_MEDIA_EXTENSIONS = frozenset(IMAGE_MEDIA_EXT_ORDER)
+VIDEO_MEDIA_EXTENSIONS = frozenset(VIDEO_MEDIA_EXT_ORDER)
+AUDIO_MEDIA_EXTENSIONS = frozenset(AUDIO_MEDIA_EXT_ORDER)
+
+# 显式 MIME：只钉视频容器（图片/音频仍交给 mimetypes）。.mov 在各家
+# mimetypes 里答案不一（本机 Python 3.13 给的是非标准的 video/mov）。
+# 实测浏览器按容器嗅探，响应头是 video/quicktime 时 Edge 照常出画面。
+MEDIA_MIME_OVERRIDES = {
+    '.mp4': 'video/mp4',
+    '.m4v': 'video/x-m4v',
+    '.mov': 'video/quicktime',
+    '.webm': 'video/webm',
+    '.mkv': 'video/x-matroska',
+    '.avi': 'video/x-msvideo',
+    '.flv': 'video/x-flv',
+    '.wmv': 'video/x-ms-wmv',
+}
 
 
 def _serve_local_media(folder, name, extensions):
@@ -6575,7 +6595,10 @@ def _serve_local_media(folder, name, extensions):
             seen.add(candidate)
             file_path = safe_join(folder, candidate)
             if os.path.isfile(file_path):
-                mime = mimetypes.guess_type(file_path)[0] or 'application/octet-stream'
+                ext = os.path.splitext(file_path)[1].lower()
+                mime = (MEDIA_MIME_OVERRIDES.get(ext)
+                        or mimetypes.guess_type(file_path)[0]
+                        or 'application/octet-stream')
                 return send_file(file_path, mimetype=mime, conditional=True)
     except (OSError, TypeError, ValueError):
         return '', 403
@@ -6605,7 +6628,7 @@ def serve_local_image():
     return _serve_local_media(
         request.args.get('folder', ''),
         request.args.get('name', ''),
-        IMAGE_MEDIA_EXTENSIONS
+        IMAGE_MEDIA_EXT_ORDER
     )
 
 
@@ -6658,7 +6681,7 @@ def serve_local_video():
     return _serve_local_media(
         request.args.get('folder', ''),
         request.args.get('name', ''),
-        VIDEO_MEDIA_EXTENSIONS
+        VIDEO_MEDIA_EXT_ORDER
     )
 
 
@@ -6678,7 +6701,7 @@ def serve_local_audio():
     return _serve_local_media(
         request.args.get('folder', ''),
         request.args.get('name', ''),
-        AUDIO_MEDIA_EXTENSIONS
+        AUDIO_MEDIA_EXT_ORDER
     )
 
 
@@ -6704,17 +6727,17 @@ def detect_media_issues(file_path, media_type='all'):
 
     media_config = {
         'image': {
-            'extensions': {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svg'},
+            'extensions': IMAGE_MEDIA_EXTENSIONS,
             'patterns': [r'\[img:([^\]]+)\]', r'\[图:([^\]]+)\]', r'\[image:([^\]]+)\]'],
             'display_name': '图片'
         },
         'video': {
-            'extensions': {'.mp4', '.webm', '.mov', '.avi', '.mkv', '.flv', '.wmv'},
+            'extensions': VIDEO_MEDIA_EXTENSIONS,
             'patterns': [r'\[video:([^\]]+)\]', r'\[vid:([^\]]+)\]', r'\[视频:([^\]]+)\]'],
             'display_name': '视频'
         },
         'audio': {
-            'extensions': {'.mp3', '.m4a', '.wav', '.flac', '.aac', '.ogg', '.wma', '.opus'},
+            'extensions': AUDIO_MEDIA_EXTENSIONS,
             'patterns': [r'\[audio:([^\]]+)\]', r'\[aud:([^\]]+)\]', r'\[音乐:([^\]]+)\]', r'\[音频:([^\]]+)\]'],
             'display_name': '音频'
         }
