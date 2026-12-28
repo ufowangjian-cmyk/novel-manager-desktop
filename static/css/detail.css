@@ -712,10 +712,9 @@ body.dark-mode .intro-content .local-image-caption {
     min-width: 100px;
     min-height: 50px;
     /* 2026-12-08 加载占位改用居中加载动图（替换绿色滚动渐变）
-       2026-12-21 改成平滑矢量风格（不再用像素格子，1.5px 半像素必糊），
-       并改用 192px 无损 WebP 动图（真半透明抗锯齿）
-       2026-12-28 动图重制为 36 帧 25fps（原 9 帧 6.4fps 卡顿） */
-    background: url('/static/images/cover-loading.webp?v=20261228') center / 48px no-repeat,
+       2026-12-21 改成平滑矢量风格；2026-12-28 先重制 36 帧 WebP 治卡顿，
+       同日再改 SMIL 动画 SVG：按屏幕刷新率实时渲染、无帧率上限、矢量锐利 */
+    background: url('/static/images/cover-loading.svg?v=20261228') center / 48px no-repeat,
                 var(--color-bg-secondary);
 }
 
@@ -734,7 +733,7 @@ body.dark-mode .intro-content .inline-image {
 
 body.dark-mode .intro-content .inline-image:not(.loaded) {
     /* 深色主题专用版本：描边提亮、纸面透明 */
-    background: url('/static/images/cover-loading-dark.webp?v=20261228') center / 48px no-repeat,
+    background: url('/static/images/cover-loading-dark.svg?v=20261228') center / 48px no-repeat,
                 var(--color-green-darkest-bg-2);
 }
 
@@ -1045,8 +1044,8 @@ body.dark-mode .similar-item:hover {
     flex: none;
     border-radius: 8px;
     overflow: hidden;
-    /* 加载中：居中加载动图（真封面加载完会盖住它）——192px WebP 动图 */
-    background: url('/static/images/cover-loading.webp?v=20261228') center / 30% no-repeat,
+    /* 加载中：居中加载动图（真封面加载完会盖住它）——SMIL 动画 SVG */
+    background: url('/static/images/cover-loading.svg?v=20261228') center / 30% no-repeat,
                 rgba(255, 255, 255, 0.12);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
     display: flex;

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="图片加载中">
+  <!-- 2026-12-28 由 36 帧 WebP 动图改为 SMIL 动画 SVG：浏览器按屏幕刷新率实时渲染，
+       无帧率上限、矢量任意缩放锐利、体积 ~1.5KB。几何/配色取自原 WebP 实测：
+       画框外框 24..162 × 12..114、描边 10、太阳 (62,44) r13、山体顶点 (96,54)，
+       圆点圆心 26.5/86.5/146.5 @ y158.5，半径 13→19 正弦脉冲，周期 1.44s。
+       浅色版：纸面白色填充。深色版见 cover-loading-dark.svg -->
+  <rect x="29" y="17" width="128" height="92" rx="10" fill="#ffffff" stroke="#a9b3a5" stroke-width="10"/>
+  <circle cx="62" cy="44" r="13" fill="#a9b3a5"/>
+  <path d="M34 104 L96 54 L152 104 Z" fill="#aab4a7"/>
+  <circle cx="26.5" cy="158.5" r="13" fill="#c4cdc0">
+    <animate attributeName="r" values="13;19;13" keyTimes="0;0.5;1" dur="1.44s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1"/>
+    <animate attributeName="fill" values="#c4cdc0;#aab4a7;#c4cdc0" keyTimes="0;0.5;1" dur="1.44s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1"/>
+  </circle>
+  <circle cx="86.5" cy="158.5" r="13" fill="#c4cdc0">
+    <animate attributeName="r" values="13;19;13" keyTimes="0;0.5;1" dur="1.44s" begin="-0.48s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1"/>
+    <animate attributeName="fill" values="#c4cdc0;#aab4a7;#c4cdc0" keyTimes="0;0.5;1" dur="1.44s" begin="-0.48s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1"/>
+  </circle>
+  <circle cx="146.5" cy="158.5" r="13" fill="#c4cdc0">
+    <animate attributeName="r" values="13;19;13" keyTimes="0;0.5;1" dur="1.44s" begin="-0.96s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1"/>
+    <animate attributeName="fill" values="#c4cdc0;#aab4a7;#c4cdc0" keyTimes="0;0.5;1" dur="1.44s" begin="-0.96s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1"/>
+  </circle>
+</svg>

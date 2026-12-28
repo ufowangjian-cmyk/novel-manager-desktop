@@ -922,16 +922,16 @@ body.dark-mode .separator[data-type="ellipsis"] {
   min-width: 100px;
   min-height: 50px;
   /* 2026-12-08 加载占位改用居中加载动图（替换滚动渐变）
-     2026-12-21 改平滑矢量风格 + 192px WebP 动图，修 48px 下的模糊
-     2026-12-28 动图重制为 36 帧 25fps（原 9 帧 6.4fps 卡顿） */
-  background: url('/static/images/cover-loading.webp?v=20261228') center / 48px no-repeat,
+     2026-12-21 改平滑矢量风格；2026-12-28 先重制 36 帧 WebP 治卡顿，
+     同日再改 SMIL 动画 SVG：按屏幕刷新率实时渲染、无帧率上限、矢量锐利 */
+  background: url('/static/images/cover-loading.svg?v=20261228') center / 48px no-repeat,
       var(--color-bg-secondary);
 }
 
 body.dark-mode .inline-image:not(.loaded),
 body.dark-mode .local-image:not(.loaded) {
   /* 深色主题专用版本：描边提亮、纸面透明 */
-  background: url('/static/images/cover-loading-dark.webp?v=20261228') center / 48px no-repeat,
+  background: url('/static/images/cover-loading-dark.svg?v=20261228') center / 48px no-repeat,
       var(--color-bg-tertiary);
 }
 
