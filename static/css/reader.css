@@ -922,15 +922,16 @@ body.dark-mode .separator[data-type="ellipsis"] {
   min-width: 100px;
   min-height: 50px;
   /* 2026-12-08 加载占位改用居中加载动图（替换滚动渐变）
-     2026-12-21 改平滑矢量风格 + 192px WebP 动图，修 48px 下的模糊 */
-  background: url('/static/images/cover-loading.webp?v=20261221') center / 48px no-repeat,
+     2026-12-21 改平滑矢量风格 + 192px WebP 动图，修 48px 下的模糊
+     2026-12-28 动图重制为 36 帧 25fps（原 9 帧 6.4fps 卡顿） */
+  background: url('/static/images/cover-loading.webp?v=20261228') center / 48px no-repeat,
       var(--color-bg-secondary);
 }
 
 body.dark-mode .inline-image:not(.loaded),
 body.dark-mode .local-image:not(.loaded) {
   /* 深色主题专用版本：描边提亮、纸面透明 */
-  background: url('/static/images/cover-loading-dark.webp?v=20261221') center / 48px no-repeat,
+  background: url('/static/images/cover-loading-dark.webp?v=20261228') center / 48px no-repeat,
       var(--color-bg-tertiary);
 }
 
@@ -1324,70 +1325,25 @@ body.dark-mode .local-audio-missing {
     }
 }
 /* ============================================
-   🖼️ 图片加载失败占位符样式
+   🖼️ 图片加载失败占位符
+   2026-12-28 与载入骨架同款：100×50 小盒 + 居中静态失效图标（CSS 背景，无子元素）。
+   「查看原图」按钮是 viewer.min.js 之前的残留，已连同 fallback-image/link 移除。
    ============================================ */
 
 .image-fallback-placeholder {
     display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 16px 0;
-    width: 100%;
-    gap: 10px;
+    width: 100px;
+    height: 50px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border-primary);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+    background: url('/static/images/image-failed.svg') center / 32px no-repeat,
+        var(--color-bg-secondary);
 }
 
-/* 图片加载失败占位图（外链挂了/超时才会显示）。
-   底色和圆角由 SVG 自己带（半透明灰，深浅主题都协调），
-   这里不再套虚线框，避免「框套框」。尺寸跟正文列宽走，300px 封顶。 */
-.fallback-image {
-    display: block;
-    width: 300px;
-    max-width: 100%;
-    height: auto;
-    border-radius: 10px;
-}
-
-.fallback-icon {
-    font-size: 2.5rem;
-    opacity: 0.6;
-}
-
-.fallback-text {
-    font-size: 0.95rem;
-    color: var(--color-text-secondary);
-    font-weight: 500;
-}
-
-.fallback-link {
-    margin-top: 4px;
-    padding: 4px 16px;
-    background: var(--color-btn-active);
-    color: var(--color-btn-text-active);
-    border-radius: 20px;
-    text-decoration: none;
-    font-size: 0.85rem;
-    transition: background 0.2s;
-}
-
-.fallback-link:hover {
-    background: var(--color-btn-hover);
-    color: var(--color-btn-text-active);
-    text-decoration: none;
-}
-
-/* 深色模式适配 */
 body.dark-mode .image-fallback-placeholder {
-    background: var(--color-bg-tertiary);
-    border-color: var(--color-border-primary);
-}
-
-body.dark-mode .image-fallback-placeholder:hover {
-    background: var(--color-bg-quaternary);
-}
-
-body.dark-mode .fallback-text {
-    color: var(--color-text-secondary);
+    background: url('/static/images/image-failed.svg') center / 32px no-repeat,
+        var(--color-bg-tertiary);
 }
 
 /* ============================================

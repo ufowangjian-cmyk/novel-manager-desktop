@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="图片加载失败">
+  <!-- 2026-12-28 失败占位图标：与 cover-loading 动图同款画框造型 + 斜杠表示失效。
+       中性灰半透明，深浅主题通用；由 CSS 以 32px 背景居中显示在 100×50 占位盒里 -->
+  <rect x="6" y="10" width="36" height="26" rx="3.5" fill="none" stroke="#8b93a1" stroke-opacity="0.55" stroke-width="2.5"/>
+  <circle cx="15.5" cy="18.5" r="3.2" fill="#8b93a1" fill-opacity="0.5"/>
+  <path d="M12 32 L21 22 L26.5 28 L30 24.5 L36 32 Z" fill="#8b93a1" fill-opacity="0.45"/>
+  <line x1="8" y1="40" x2="40" y2="8" stroke="#8b93a1" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+</svg>

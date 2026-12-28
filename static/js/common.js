@@ -14,15 +14,14 @@
 (function () {
     'use strict';
 
-    var PLACEHOLDER_SVG = '/static/images/image-placeholder.svg';
-
     function isInlineImage(el) {
         return el && el.tagName === 'IMG' && el.classList &&
             el.classList.contains('inline-image');
     }
 
-    // 找（必要时补）图片对应的失败占位块。结构复用 reader-core.js 生成的那套：
-    // <div class="image-fallback-placeholder"><img class="fallback-image"><a class="fallback-link">
+    // 找（必要时补）图片对应的失败占位块。
+    // 2026-12-28 简化为空 div：尺寸/底色/失效图标全由 CSS 负责，与载入骨架同款；
+    // 「查看原图」按钮是 viewer.min.js 之前的残留，已连同 fallback-image 一起移除。
     function fallbackBox(img) {
         var wrap = img.parentNode;
         var box = wrap && wrap.querySelector ?
@@ -31,24 +30,8 @@
 
         box = document.createElement('div');
         box.className = 'image-fallback-placeholder';
-
-        var pic = document.createElement('img');
-        pic.className = 'fallback-image';
-        pic.src = PLACEHOLDER_SVG;
-        pic.alt = '图片加载失败';
-        box.appendChild(pic);
-
-        var url = img.getAttribute('data-fallback-url') || img.currentSrc || img.src || '';
-        if (url) {
-            var link = document.createElement('a');
-            link.className = 'fallback-link';
-            link.href = url;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.textContent = '查看原图';
-            box.appendChild(link);
-        }
-
+        box.setAttribute('role', 'img');
+        box.setAttribute('aria-label', '图片加载失败');
         (wrap || document.body).appendChild(box);
         return box;
     }

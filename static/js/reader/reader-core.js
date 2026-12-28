@@ -237,7 +237,9 @@
         const safeUrl = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
         // 🔥 和老版本一样，紧凑一行，无换行无缩进
-        return '<span class="image-wrapper" id="' + imgId + '-wrapper"><img src="' + safeUrl + '" class="inline-image" referrerpolicy="no-referrer" loading="lazy" data-img-id="' + imgId + '" data-fallback-url="' + safeUrl.replace(/&quot;/g, '&#34;') + '" alt=""><div class="image-fallback-placeholder" id="' + imgId + '-placeholder" style="display:none;"><img class="fallback-image" src="/static/images/image-placeholder.svg" alt="图片加载失败"><a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" class="fallback-link">查看原图</a></div></span>';
+        // 2026-12-28 失败占位简化为空 div（样式由 CSS 负责，与载入骨架同款）；
+        // 「查看原图」按钮和 data-fallback-url 是 viewer.min.js 之前的残留，已移除
+        return '<span class="image-wrapper" id="' + imgId + '-wrapper"><img src="' + safeUrl + '" class="inline-image" referrerpolicy="no-referrer" loading="lazy" data-img-id="' + imgId + '" alt=""><div class="image-fallback-placeholder" id="' + imgId + '-placeholder" role="img" aria-label="图片加载失败" style="display:none;"></div></span>';
     }
 
     // URL 格式化函数

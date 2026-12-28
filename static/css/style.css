@@ -832,7 +832,7 @@ body.dark-mode .drawer-item:hover .drawer-item-desc {
     border-radius: 8px;
     overflow: hidden;
     /* 加载中：居中加载动图（真封面加载完会盖住它）——192px WebP 动图 */
-    background: url('/static/images/cover-loading.webp?v=20261221') center / 42% no-repeat,
+    background: url('/static/images/cover-loading.webp?v=20261228') center / 42% no-repeat,
                 var(--tool-green-card);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     /* 占位态把书名首字居中 */
