@@ -587,7 +587,9 @@
     // Edge/Chromium 里 canPlayType('video/quicktime') 返回空串，把 .mov 标成
     // 它真正的 MIME 反而整段不加载（2026-12-28 无头 Edge 实测）。MOV 与 MP4
     // 同为 ISO BMFF，统一按 video/mp4 交给同一套解复用器；能不能出画面取决于
-    // 编码：H.264/VP9 可以，H.265(HEVC)/ProRes 不行。
+    // 编码：H.264/VP9 有软解就行；H.265(HEVC) 只能走显卡硬解（Chromium 不做
+    // 软件解码）。装了 HEVC 扩展、显卡也支持硬解时照常播放；缺硬解就是下面
+    // 那条「只有声音、没有画面」。
     function videoMimeHint(videoName) {
         const match = /\.([a-z0-9]+)$/i.exec(videoName || '');
         if (!match) return 'video/mp4';
@@ -597,7 +599,7 @@
         return '';
     }
 
-    // 放不出来时补一句可读提示：HEVC/ProRes 的 .mov 在浏览器里多半是静默失败
+    // 放不出来时补一句可读提示：缺硬解的 HEVC（或 ProRes）在浏览器里多半是静默失败
     // （一直黑屏），光看 <video> 本身察觉不到原因。两个入口都要兜：
     //   1) error 不冒泡，用捕获阶段监听；且 Chromium 把错误报在 <source>
     //      上、<video> 自己不一定收到（2026-12-28 无头 Edge 实测）；
@@ -644,11 +646,12 @@
         document.addEventListener('loadedmetadata', function (event) {
             const video = videoOf(event.target);
             if (!video || !video.closest('.local-video-figure')) return;
-            // 有元数据却拿不到画面尺寸 = 只有能解码的音轨，视频轨的编码浏览器
-            // 不认识。HEVC 的 .mov 就是这个表现：不报错、进度条会走、画面永远黑
-            // （2026-12-28 无头 Edge 实测：readyState=4 / videoWidth=0）。
+            // 有元数据却拿不到画面尺寸 = 只有能解码的音轨，视频轨解不了。缺硬解
+            // 的 HEVC 就是这个表现：不报错、进度条会走、画面永远黑（2026-12-28
+            // 同一文件对照实测：无 GPU 时 readyState=4 / videoWidth=0，接上 4060 Ti
+            // 硬解后 videoWidth 立刻是 1298×2860 并正常播放）。
             if (!video.videoWidth) {
-                showHint(video, '这段视频只有声音、没有画面：H.265/HEVC 或 ProRes 编码浏览器解不了，转成 H.264 的 MP4 后可正常观看。');
+                showHint(video, '这段视频只有声音、没有画面：当前环境没有可用的 H.265/HEVC 硬解码（或 ProRes），只解出了音轨。转成 H.264 的 MP4 即可正常观看。');
             }
         }, true);
     })();
