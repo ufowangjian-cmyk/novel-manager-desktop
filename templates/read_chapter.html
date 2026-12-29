@@ -522,6 +522,26 @@
         </aside>
 
         <div class="content-wrapper" id="contentWrapper">
+            {% if stale_notice %}
+            {# 文件已被改过：阅读页不拦截，只在正文上方给一条可关闭的提示（2026-12-29） #}
+            <div class="reader-stale-notice" id="readerStaleNotice" data-key="{{ stale_key }}">
+                <span class="reader-stale-text">{{ stale_notice }}</span>
+                <button type="button" class="reader-stale-close" onclick="dismissStaleNotice()" aria-label="关闭提示">✕</button>
+            </div>
+            <script>
+                (function () {
+                    var box = document.getElementById('readerStaleNotice');
+                    if (!box) return;
+                    // 同一文件版本只提示一次：关掉后本次会话翻页不再冒，文件再改会换 key 重新提示
+                    var storeKey = 'readerStaleNotice:' + (box.dataset.key || '');
+                    try { if (sessionStorage.getItem(storeKey)) { box.remove(); return; } } catch (e) { }
+                    window.dismissStaleNotice = function () {
+                        box.remove();
+                        try { sessionStorage.setItem(storeKey, '1'); } catch (e) { }
+                    };
+                })();
+            </script>
+            {% endif %}
             <div class="reading-content" id="readingContent">
                 {% for line in content_lines %}
                 {% if line.strip() %}

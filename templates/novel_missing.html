@@ -53,12 +53,41 @@
         .reason-badge.deleted { background: #fed7d7; color: #742a2a; }
         .reason-badge.modified { background: #feebc8; color: #7b341e; }
         .reason-badge.error { background: #e2e8f0; color: #4a5568; }
+        .scan-status {
+            margin-top: 14px; min-height: 1.2em;
+            font-size: 0.9em; color: #4a5568;
+        }
+        /* 改名候选：旧文件没了，但同名不同进度段的新文件在 */
+        .renamed-card {
+            margin: 0 0 22px; padding: 18px 18px 16px;
+            background: rgba(114,139,71,0.10);
+            border: 1px solid rgba(114,139,71,0.35);
+            border-radius: 14px; text-align: left;
+        }
+        .renamed-label {
+            font-size: 0.9em; font-weight: 600; color: #4B6D0F; margin-bottom: 6px;
+        }
+        .renamed-name {
+            font-size: 1.05em; font-weight: 600; color: #2B4A0A;
+            word-break: break-all; margin-bottom: 4px;
+        }
+        .renamed-note {
+            font-size: 0.85em; color: #4a5568; line-height: 1.7; margin-bottom: 12px;
+        }
+        .renamed-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
         body.dark-mode { background: #1a2a1a; }
         body.dark-mode .missing-container { background: #1e2a1e; }
         body.dark-mode .missing-title { color: #9ab87a; }
         body.dark-mode .missing-desc { color: #cbd5e1; }
         body.dark-mode .missing-path { background: rgba(255,255,255,0.08); color: #9ab87a; }
+        body.dark-mode .scan-status { color: #cbd5e1; }
+        body.dark-mode .renamed-card {
+            background: rgba(154,184,122,0.12); border-color: rgba(154,184,122,0.35);
+        }
+        body.dark-mode .renamed-label,
+        body.dark-mode .renamed-name { color: #9ab87a; }
+        body.dark-mode .renamed-note { color: #cbd5e1; }
     </style>
 </head>
 <body>
@@ -69,28 +98,112 @@
         <div class="reason-badge {{ reason_class }}">{{ reason_text }}</div>
         <div class="missing-desc">{{ page_desc|safe }}</div>
         <div class="missing-path">📁 {{ file_path }}</div>
+        {% if renamed_name %}
+        <div class="renamed-card">
+            <div class="renamed-label">这可能是同一本书的新版本</div>
+            <div class="renamed-name">📖 {{ renamed_name }}</div>
+            <div class="renamed-note">文件名主干相同，只是卷号 / 进度段变了。如果不是同一本，忽略即可。</div>
+            <div class="renamed-actions">
+                <a href="{{ renamed_read_url }}" class="missing-btn primary">📖 就这本，继续读</a>
+                <a href="{{ renamed_detail_url }}" class="missing-btn secondary">📄 查看详情</a>
+            </div>
+        </div>
+        {% endif %}
         <div class="missing-actions">
             <a href="{{ back_url }}" class="missing-btn primary">🏠 返回首页</a>
-            {% if is_admin %}
-            <button class="missing-btn secondary" onclick="rescan()">🔄 立即扫描</button>
+            {% if can_scan %}
+            <button class="missing-btn secondary" id="scanBtn" onclick="rescan()">🔄 立即扫描</button>
             {% endif %}
         </div>
+        <div class="scan-status" id="scanStatus"></div>
     </div>
 
     <script src="{{ url_for('static', filename='js/common.js') }}?v={{ css_version }}"></script>
     <script>
+        var RESUME_URL = {{ (resume_url or '')|tojson }};
+        // 完成态判定前至少等几轮：桌面版进度在内存里（2.7s 足够），
+        // NAS 版进度来自子进程快照、有十几秒缓存窗口，多等几轮更稳
+        var SCAN_STALE_TICKS = 3;
+
+        function scanBtnText(text, disabled) {
+            var btn = document.getElementById('scanBtn');
+            if (!btn) return;
+            btn.disabled = !!disabled;
+            btn.textContent = text;
+        }
+
+        function scanTip(text) {
+            var tip = document.getElementById('scanStatus');
+            if (tip) tip.textContent = text || '';
+        }
+
         function rescan() {
-            fetch('/api/start_scan', {method: 'POST'})
-                .then(r => r.json())
-                .then(d => {
+            var btn = document.getElementById('scanBtn');
+            if (btn && btn.disabled) return;
+            scanBtnText('⏳ 正在启动扫描…', true);
+            scanTip('增量扫描：只重新解析有改动的书');
+            var startedAt = Date.now();
+            fetch('/api/start_scan', { method: 'POST' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
                     if (d.status === 'started' || d.status === 'already_scanning') {
-                        showNotification('扫描已启动，完成后请刷新首页查看最新列表', 'success');
-                        window.location.href = '/';
+                        pollScan(startedAt, false, 0);
                     } else {
+                        scanBtnText('🔄 立即扫描', false);
+                        scanTip(d.message || '扫描启动失败，请稍后重试');
                         showNotification('扫描启动失败', 'error');
                     }
                 })
-                .catch(() => showNotification('请求失败', 'error'));
+                .catch(function () {
+                    scanBtnText('🔄 立即扫描', false);
+                    scanTip('请求失败，请确认服务正在运行');
+                    showNotification('请求失败', 'error');
+                });
+        }
+
+        function pollScan(startedAt, seenScanning, ticks) {
+            ticks++;
+            fetch('/api/scan_progress')
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.status === 'scanning') {
+                        var pct = (typeof d.percentage === 'number') ? d.percentage : null;
+                        var pctText = (pct === null) ? '' : ' ' + pct + '%';
+                        scanBtnText('⏳ 扫描中' + pctText, true);
+                        scanTip((d.message || '正在扫描') + (pctText ? ' ·' + pctText : ''));
+                        if (Date.now() - startedAt > 90000) {
+                            scanBtnText('🔄 立即扫描', false);
+                            scanTip('扫描仍在进行，稍后可以再点一次查看结果');
+                            return;
+                        }
+                        setTimeout(function () { pollScan(startedAt, true, ticks); }, 900);
+                        return;
+                    }
+                    if (d.status === 'error') {
+                        scanBtnText('🔄 立即扫描', false);
+                        scanTip('扫描失败：' + (d.message || '未知错误'));
+                        showNotification('扫描失败', 'error');
+                        return;
+                    }
+                    // 完成态：桌面版是 completed，NAS 版是 idle
+                    if ((d.status === 'completed' || d.status === 'idle') &&
+                        (seenScanning || ticks >= SCAN_STALE_TICKS)) {
+                        scanBtnText('⏳ 正在返回阅读位置…', true);
+                        scanTip('扫描完成');
+                        showNotification('扫描完成，正在回到你上次读到的位置', 'success');
+                        window.location.href = RESUME_URL || window.location.href;
+                        return;
+                    }
+                    setTimeout(function () { pollScan(startedAt, seenScanning, ticks); }, 900);
+                })
+                .catch(function () {
+                    if (Date.now() - startedAt > 90000) {
+                        scanBtnText('🔄 立即扫描', false);
+                        scanTip('暂时取不到扫描进度，请稍后重试');
+                        return;
+                    }
+                    setTimeout(function () { pollScan(startedAt, seenScanning, ticks); }, 1500);
+                });
         }
     </script>
 </body>

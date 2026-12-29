@@ -5086,16 +5086,21 @@ def read_chapter(file_path, line_number):
         # 章节名恢复：章节标题行几乎不会被改，按整行文本找回它现在的行号。
         # 除内存缓存检测到改动（cache_cleared）外，记录哈希与当前文件不符
         # （version_changed，进程重启后依然成立）也要恢复一次。
+        stale_notice = ''
         if cache_cleared or version_changed:
             old_chapter_text = progress_record.get('chapter_text', '')
             restored = find_line_by_text(file_path, old_chapter_text)
             if restored:
                 line_number = restored
                 print(f"✅ 智能恢复章节: '{old_chapter_text[:30]}...' -> 行{line_number}")
+                stale_notice = ('文件已更新，已按章节名回到你上次读到的位置；'
+                        '回详情页点一次扫描可刷新库里的元数据。')
             elif old_chapter_text:
                 # 找不到就不动行号：宁可停在原位置附近（章节通常还是对的），
                 # 也不要打回全书第 1 行——页码已经归 1，重新读这一章即可。
                 print("⚠️ 未匹配到原章节，保留原行号，页码回到章首")
+                stale_notice = ('文件已更新，章节已重新解析，原行号可能偏移；'
+                        '回详情页点一次扫描可刷新库里的元数据。')
 
         if version_changed:
             # 旧页码对应的行已经不可信：从章首重新开始，宁可重读章头几千字，
@@ -5345,6 +5350,9 @@ def read_chapter(file_path, line_number):
     return render_template('read_chapter.html',
         title=base_info['title'],
         author=base_info['author'],
+        # 「文件已更新」顶部提示条：只在文件指纹与缓存/阅读记录不一致时有内容
+        stale_notice=stale_notice if not is_autoload else '',
+        stale_key=current_file_hash,
         sort_by=sort_by,
         sort_order=sort_order,
         file_path=filename_for_template,
@@ -6410,6 +6418,86 @@ def save_sort_preference():
         return jsonify({'success': False, 'message': str(e)})
 
 # ==================== 详情/阅读页文件失效提示 ====================
+def _resume_url_for(file_path):
+    """文件被修改后从哪继续读：口径与详情页「继续阅读」一致。
+
+    阅读记录的键是正斜杠绝对路径；命中不了时按文件名兜底匹配。
+    行号交给阅读页的「版本标记 + 章节校正」按章节名找回，所以文件改动后仍能落回原章节。
+    """
+    try:
+        key = str(file_path).replace('\\', '/')
+        records = load_reading_records() or {}
+        rec = records.get(key)
+        if not rec:
+            base = os.path.basename(key)
+            for r in records.values():
+                fp = str((r or {}).get('file_path', '')).replace('\\', '/')
+                if fp and os.path.basename(fp) == base:
+                    rec = r
+                    break
+        line = int((rec or {}).get('line_number') or 0)
+        if line > 0:
+            return url_for(
+                'read_chapter',
+                file_path=os.path.basename(key),
+                line_number=line
+            )
+    except Exception as e:
+        logger.warning(f"续读地址计算失败 {file_path}: {e}")
+    return None
+
+
+# ===== 改名认领（2026-12-29）=====
+# 文件名带进度段是常见做法：作者更新后「某某【1-28】」被改成「某某【1-30】」，
+# 旧路径整条不存在，于是落到「文件不存在」页，用户还得自己去列表里翻。
+# 这里按书名主干找同目录里的新文件，只在唯一命中时给一个手动入口。
+# 不自动跳转、不迁移阅读记录：同书不同卷（【1-10】/【11-20】）主干完全相同，
+# 认错把进度串到另一卷上，比多点一次糟得多。宁可认不出，也不要认错。
+_TITLE_STEM_RE = re.compile(r'[【\[（(][^】\]）)]*[】\]）)]')
+
+
+def novel_title_stem(name):
+    """把文件名归一成「主干」：去扩展名、反复剥掉【1-12】【完】（全本）这类段
+
+    '欲望没有归途【1-28】.txt' -> '欲望没有归途'
+    """
+    if not name:
+        return ''
+    stem = os.path.splitext(os.path.basename(str(name).replace('\\', '/')))[0]
+    previous = None
+    while previous != stem:
+        previous = stem
+        stem = _TITLE_STEM_RE.sub('', stem)
+    return stem.strip().lower()
+
+
+def find_renamed_novel(file_path):
+    """旧文件已不存在时，按书名主干在小说目录里找同名新文件；唯一命中才返回文件名
+
+    只在 NOVEL_DIR 顶层找、不递归：详情页/阅读页最终都按纯文件名定位，
+    子目录里的命中给了链接也打不开。命中 0 个或 2 个以上一律返回 None。
+    """
+    try:
+        stem = novel_title_stem(file_path)
+        if len(stem) < 2:            # 名字全是【】段，没得比
+            return None
+        old_base = os.path.basename(str(file_path).replace('\\', '/'))
+        hits = []
+        for name in os.listdir(NOVEL_DIR):
+            if not name.lower().endswith('.txt') or name == old_base:
+                continue
+            if not os.path.isfile(os.path.join(NOVEL_DIR, name)):
+                continue
+            if novel_title_stem(name) == stem:
+                hits.append(name)
+                if len(hits) > 1:    # 已经不唯一，早点退出
+                    return None
+        return hits[0] if hits else None
+    except Exception as e:
+        logger.warning(f"改名候选查找失败 {file_path}: {e}")
+    return None
+
+
 def render_missing_page(file_path, reason):
     """渲染友好的文件失效提示页（模块级，多处可调用）"""
     reasons = {
@@ -6423,7 +6511,7 @@ def render_missing_page(file_path, reason):
         'modified': {
             'title': '文件已更新',
             'desc': '这本书的文件已被修改，当前缓存数据已过期。<br>'
-                    '请执行一次扫描以更新最新内容，然后重新打开。',
+                    '点下方「立即扫描」重新解析这本书，完成后会自动回到你上次读到的位置。',
             'class': 'modified',
             'text': '⚠️ 缓存已过期'
         },
@@ -6436,6 +6524,10 @@ def render_missing_page(file_path, reason):
         }
     }
     info = reasons.get(reason, reasons['error'])
+    # 只有「文件被修改」才给续读地址：文件被删/改名时扫完仍停在提示页，避免来回跳
+    resume_url = _resume_url_for(file_path) if reason == 'modified' else None
+    # 改名：旧路径没了，但目录里可能躺着只改了卷号/进度段的新文件
+    renamed_to = find_renamed_novel(file_path) if reason == 'deleted' else None
     return render_template(
         'novel_missing.html',
         title=os.path.basename(file_path),
@@ -6445,7 +6537,11 @@ def render_missing_page(file_path, reason):
         reason_class=info['class'],
         reason_text=info['text'],
         back_url=url_for('index'),
-        is_admin=False   # 🔥 桌面版没有管理员概念
+        can_scan=True,      # 🔥 桌面版单人自用，无管理员概念，直接可点扫描
+        resume_url=resume_url,
+        renamed_name=renamed_to,
+        renamed_read_url=url_for('read_chapter', file_path=renamed_to, line_number=1) if renamed_to else None,
+        renamed_detail_url=url_for('novel_detail', file_path=renamed_to) if renamed_to else None
     ), 404
 
 # ===================== 日志 =====================
