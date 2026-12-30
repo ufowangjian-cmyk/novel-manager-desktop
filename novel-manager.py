@@ -4197,12 +4197,32 @@ _COVER_NAME_HINTS = ('cover', '封面', 'front', 'poster', 'folder')
 _COVER_INDEX_HINTS = ('001', '01')
 
 
-def _pick_cover_image(folder, max_depth=2, limit=60, name_filter=None):
+# 动图判定（2026-12-30）：配图目录里有相当一部分首图是动画 WebP，平均一张 1 MB。
+# 列表缩略图只显示 44×58，却要下载整份动图并持续逐帧解码播放，手机上滚动掉帧、费电。
+# 所以列表取封面时优先挑静态图（prefer_static=True），详情页/推荐不受影响。
+# 只读文件头 40 字节，不解析内容：GIF 一律按动图算（判多帧要扫全文件，不值当）。
+def _is_animated_image(path):
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(40)
+    except (OSError, TypeError):
+        return False
+    if len(head) < 16:
+        return False
+    if head[:6] in (b'GIF87a', b'GIF89a'):
+        return True
+    if head[:4] == b'RIFF' and head[8:12] == b'WEBP' and len(head) >= 30 and head[12:16] == b'VP8X':
+        return bool(head[20] & 0x02)   # VP8X flags 的 ANIMATION 位
+    return False
+
+
+def _pick_cover_image(folder, max_depth=2, limit=60, name_filter=None, prefer_static=False):
     """在配图目录里挑一张当封面，返回 (所在子目录, 文件名)；没有返回 None。
 
     配图常按章节分子目录，所以浅层递归 2 层。排序固定，不会每次刷新换一张。
     name_filter：None=全部；'real'=只认真封面名图（cover/封面…）；
     'plain'=只看普通图（01 编号 / 其它，排除真封面名）。用于封面优先级分层。
+    prefer_static=True：跳过动图（动画 WebP / GIF），找第一张静态图；没有就返回 None。
     """
     candidates = []
     base_depth = folder.rstrip(os.sep).count(os.sep)
@@ -4241,7 +4261,15 @@ def _pick_cover_image(folder, max_depth=2, limit=60, name_filter=None):
     if not candidates:
         return None
 
-    return min(candidates, key=rank)
+    if not prefer_static:
+        return min(candidates, key=rank)
+
+    # 列表缩略图：按同一优先级往下找第一张静态图；最多试 12 个候选，
+    # 目录里全是动图就干脆不显示（宁可不放图，也不播动画）
+    for item in sorted(candidates, key=rank)[:12]:
+        if not _is_animated_image(os.path.join(item[0], item[1])):
+            return item
+    return None
 
 
 def pick_cover_initial(title, fallback='书'):
@@ -4468,10 +4496,11 @@ def _find_manual_cover(filename):
     return best
 
 
-def _resolve_cover_url_raw(novel):
+def _resolve_cover_url_raw(novel, prefer_static=False):
     """决定「每日推荐」卡片/详情页/列表缩略图用什么封面，返回 (主URL, 兜底URL)。
 
     这是无缓存的原逻辑；列表页与详情页都走下面的 resolve_cover_url()（带缓存）。
+    prefer_static=True（列表缩略图用）会跳过动图，详见 _is_animated_image 上方说明。
 
     优先级（2026-12-14 调整，两版一致）：
       1. 手动封面：covers/ 下与 TXT 同名的图（精确同名 → 最长公共前缀系列图）
@@ -4501,16 +4530,18 @@ def _resolve_cover_url_raw(novel):
     # 1) 手动封面 covers/（精确同名优先，系列书回退最长公共前缀）——优先级最高
     manual = _find_manual_cover(filename)
     if manual:
-        return (f"/api/novel_cover/{quote(manual)}", '')
+        # 列表偏好静态图时，手动封面如果是动图也往下走，别让小缩略图播动画
+        if not (prefer_static and _is_animated_image(os.path.join(_covers_dir(), manual))):
+            return (f"/api/novel_cover/{quote(manual)}", '')
 
     # 2) 配图目录里的真封面名图（cover/封面…）
     if folder and os.path.isdir(folder):
-        url = _local_url(_pick_cover_image(folder, name_filter='real'))
+        url = _local_url(_pick_cover_image(folder, name_filter='real', prefer_static=prefer_static))
         if url:
             return (url, '')
 
     # 配图目录普通图（第 4 级主图，或第 3 级外链的兜底）
-    plain_url = _local_url(_pick_cover_image(folder, name_filter='plain')) if folder and os.path.isdir(folder) else ''
+    plain_url = _local_url(_pick_cover_image(folder, name_filter='plain', prefer_static=prefer_static)) if folder and os.path.isdir(folder) else ''
 
     # 3) 正文封面外链；外链可能失效，带上配图普通图作兜底
     declared = str(novel.get('cover_url') or '').strip()
@@ -4529,7 +4560,7 @@ def _resolve_cover_url_raw(novel):
     return ('', '')
 
 
-def resolve_cover_url(novel):
+def resolve_cover_url(novel, prefer_static=False):
     """带缓存的封面解析，主页列表、详情页、每日推荐共用。
 
     缓存命中条件是「covers/ 目录 mtime + 该本配图目录 mtime 都没变」：加删封面、
@@ -4544,12 +4575,14 @@ def resolve_cover_url(novel):
         folder = get_image_folder_for_novel(filename) or ''
     covers_mtime = _dir_mtime(_covers_dir())
     folder_mtime = _dir_mtime(folder)
-    hit = _COVER_URL_CACHE.get(filename)
+    # key 带 prefer_static：列表（静态图）与详情页（可播动画）解析结果不同，不能共用一格
+    key = (filename, prefer_static)
+    hit = _COVER_URL_CACHE.get(key)
     if hit and hit[0] == covers_mtime and hit[1] == folder_mtime:
         return (hit[2], hit[3])
-    url, fallback = _resolve_cover_url_raw(novel)
+    url, fallback = _resolve_cover_url_raw(novel, prefer_static)
     if url:
-        _COVER_URL_CACHE[filename] = (covers_mtime, folder_mtime, url, fallback)
+        _COVER_URL_CACHE[key] = (covers_mtime, folder_mtime, url, fallback)
     return (url, fallback)
 
 
@@ -4791,7 +4824,7 @@ def index():
     # （2026-12-29 方案）。只算当前页这 100 本，解析走 resolve_cover_url 的缓存。
     # 键名故意用 list_cover_url：novel['cover_url'] 是正文里声明的外链字段，不能覆盖。
     for novel in paginated_data:
-        novel['list_cover_url'] = resolve_cover_url(novel)[0]
+        novel['list_cover_url'] = resolve_cover_url(novel, prefer_static=True)[0]
 
     return render_template('index.html',
         novels=paginated_data,
