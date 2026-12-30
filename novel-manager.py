@@ -41,6 +41,7 @@ from novel_core import (
 
 import traceback
 import hashlib
+import struct
 import time
 import threading
 import queue
@@ -6786,6 +6787,60 @@ MEDIA_MIME_OVERRIDES = {
 }
 
 
+# ===== WebP 头长度字段修复（2026-12-30）=====
+# 有一批配图 WebP 的 RIFF 长度字段被写成 0（某个转换工具写坏的，一本 62 张里
+# 38 张这种比例并不罕见）。libwebp 系解码器（Chrome / Edge / Firefox / Pillow）
+# 会直接判定文件无效：接口明明返回 200 + image/webp，页面上就是不显示。这里读
+# 前 12 字节发现对不上，就把长度字段补正确另存一份副本给浏览器，原文件不动。
+_FIXED_WEBP_DIR = os.path.join(DATA_DIR, 'webp_fixed')
+_FIXED_WEBP_LOCK = threading.Lock()
+
+
+def _webp_riff_bad(path):
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(12)
+            size = os.fstat(f.fileno()).st_size
+    except OSError:
+        return False
+    if len(head) < 12 or head[:4] != b'RIFF' or head[8:12] != b'WEBP':
+        return False
+    return struct.unpack('<I', head[4:8])[0] != max(0, size - 8)
+
+
+def _repair_webp_riff(path):
+    """坏头 WebP 返回补好长度的副本路径；正常文件原样返回。副本按路径+大小+mtime
+    做键，源文件一换就重新生成，可以随时删光重建。"""
+    if not path.lower().endswith('.webp') or not _webp_riff_bad(path):
+        return path
+    try:
+        st = os.stat(path)
+        key = hashlib.md5(('%s|%d|%d' % (path, st.st_size, int(st.st_mtime))).encode('utf-8')).hexdigest()
+    except OSError:
+        return path
+    dst = os.path.join(_FIXED_WEBP_DIR, key + '.webp')
+    if os.path.isfile(dst):
+        return dst
+    with _FIXED_WEBP_LOCK:
+        if os.path.isfile(dst):
+            return dst
+        try:
+            os.makedirs(_FIXED_WEBP_DIR, exist_ok=True)
+            with open(path, 'rb') as f:
+                data = bytearray(f.read())
+            if len(data) < 12:
+                return path
+            data[4:8] = struct.pack('<I', len(data) - 8)
+            tmp = dst + '.tmp'
+            with open(tmp, 'wb') as f:
+                f.write(data)
+            os.replace(tmp, dst)
+        except OSError as e:
+            logger.warning("修复 WebP 头失败（回退原文件）: %s: %s" % (path, e))
+            return path
+    return dst
+
+
 def _serve_local_media(folder, name, extensions):
     """安全地提供小说目录内的本地媒体文件。"""
     if not folder or not name:
@@ -6814,6 +6869,7 @@ def _serve_local_media(folder, name, extensions):
                 mime = (MEDIA_MIME_OVERRIDES.get(ext)
                         or mimetypes.guess_type(file_path)[0]
                         or 'application/octet-stream')
+                file_path = _repair_webp_riff(file_path)
                 return send_file(file_path, mimetype=mime, conditional=True)
     except (OSError, TypeError, ValueError):
         return '', 403
