@@ -4824,7 +4824,9 @@ def index():
     # （2026-12-29 方案）。只算当前页这 100 本，解析走 resolve_cover_url 的缓存。
     # 键名故意用 list_cover_url：novel['cover_url'] 是正文里声明的外链字段，不能覆盖。
     for novel in paginated_data:
-        novel['list_cover_url'] = resolve_cover_url(novel, prefer_static=True)[0]
+        # 本机版是本地单机运行，不受带宽/CPU 限制，列表照旧直接显示动图封面；
+        # 跳过动图那套只给 NAS 版用（prefer_static 参数本版保留但不启用）
+        novel['list_cover_url'] = resolve_cover_url(novel)[0]
 
     return render_template('index.html',
         novels=paginated_data,
