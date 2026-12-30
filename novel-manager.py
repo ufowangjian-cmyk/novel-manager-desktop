@@ -7946,6 +7946,34 @@ def _mojibake_label(seg):
     return seg
 
 
+def _suspicious_locations(content, pattern, limit=8):
+    """收集可疑字符在文件里的前 limit 处位置，供体检页跳行定位。
+
+    只返回行号、命中字符本身和码位，不携带任何正文上下文；找到 limit 处即停，
+    避免全量体检时为干净文件多跑一遍全文。
+    """
+    hits = []
+    line_no = 1
+    scan_pos = 0
+    for m in pattern.finditer(content):
+        line_no += content.count('\n', scan_pos, m.start())
+        scan_pos = m.start()
+        text = m.group(0)
+        hits.append({
+            'line': line_no,
+            'char': text,
+            'code': 'U+%04X' % ord(text[0]) if len(text) == 1 else '',
+        })
+        if len(hits) >= limit:
+            break
+    return hits
+
+
+def _emeditor_search_for(chars):
+    """生成可直接粘进 EmEditor 正则查找框的搜索串（\\x{XXXX}）。"""
+    return '|'.join('\\x{%04X}' % ord(c) for c in chars)
+
+
 def _score_candidate_text(text):
     """给候选编码解码出的文本打分，分越高越像正常中文 TXT。"""
     if not text:
@@ -8905,7 +8933,9 @@ def check_txt_health(file_path, checks=None, intro_too_long=None):
                     'count': null_count,
                     'severity': 'error',
                     'description': '文件中的空白填充字符，可能导致阅读器显示异常',
-                    'suggestion': '选择清理可疑字符修复'
+                    'suggestion': '选择清理可疑字符修复',
+                    'hits': _suspicious_locations(content, re.compile('\x00')),
+                    'search': _emeditor_search_for(['\x00']),
                 })
 
             replacement_count = scan_counter.get('\ufffd', 0)
@@ -8916,46 +8946,48 @@ def check_txt_health(file_path, checks=None, intro_too_long=None):
                     'count': replacement_count,
                     'severity': 'error',
                     'description': '文件解码失败产生的替换符号，通常是编码不匹配导致',
-                    'suggestion': '尝试用正确编码重新打开，或选择转换为 UTF-8 修复'
+                    'suggestion': '尝试用正确编码重新打开，或选择转换为 UTF-8 修复',
+                    'hits': _suspicious_locations(content, re.compile('\ufffd')),
+                    'search': _emeditor_search_for(['\ufffd']),
                 })
 
-            control_total = sum(
-                n for c, n in scan_counter.items()
+            ctrl_chars = [
+                c for c in scan_counter
                 if len(c) == 1 and ord(c) < 0x20 and c not in ('\t', '\n', '\r')
-            )
+            ]
+            control_total = sum(scan_counter[c] for c in ctrl_chars)
             if control_total:
-                codes = ', '.join(
-                    '0x%02X' % ord(c) for c in scan_counter
-                    if len(c) == 1 and ord(c) < 0x20 and c not in ('\t', '\n', '\r')
-                )
+                codes = ', '.join('0x%02X' % ord(c) for c in ctrl_chars)
                 result['suspicious_chars'].append({
                     'name': '不可见控制字符',
                     'code': codes,
                     'count': control_total,
                     'severity': 'warning',
                     'description': '文件中的格式控制符号（如换页符、退格符等），可能造成排版错乱',
-                    'suggestion': '选择清理可疑字符修复'
+                    'suggestion': '选择清理可疑字符修复',
+                    'hits': _suspicious_locations(
+                        content, re.compile('[' + re.escape(''.join(ctrl_chars)) + ']')),
+                    'search': _emeditor_search_for(sorted(ctrl_chars)),
                 })
 
             zw_names = {
                 '\u200b': '零宽空格', '\u200c': '零宽非连接符',
                 '\u200d': '零宽连接符', '\ufeff': '零宽不换行空格(BOM残留)',
             }
-            zw_total = 0
-            zw_parts = []
-            for c in ('\u200b', '\u200c', '\u200d', '\ufeff'):
-                n = scan_counter.get(c, 0)
-                if n:
-                    zw_total += n
-                    zw_parts.append('%s\u00d7%d' % (zw_names[c], n))
+            zw_chars = [c for c in ('\u200b', '\u200c', '\u200d', '\ufeff') if scan_counter.get(c)]
+            zw_total = sum(scan_counter[c] for c in zw_chars)
             if zw_total:
+                zw_parts = ['%s\u00d7%d' % (zw_names[c], scan_counter[c]) for c in zw_chars]
                 result['suspicious_chars'].append({
                     'name': '零宽隐形字符',
                     'code': ', '.join(zw_parts),
                     'count': zw_total,
                     'severity': 'warning',
                     'description': '肉眼不可见的字符，会干扰搜索/复制，通常是复制粘贴引入',
-                    'suggestion': '选择清理可疑字符修复'
+                    'suggestion': '选择清理可疑字符修复',
+                    'hits': _suspicious_locations(
+                        content, re.compile('[' + re.escape(''.join(zw_chars)) + ']')),
+                    'search': _emeditor_search_for(zw_chars),
                 })
 
             # 双重编码文件常被误判成 GBK/BIG5，按该编码解码会让乱码特征消失。
@@ -8980,7 +9012,9 @@ def check_txt_health(file_path, checks=None, intro_too_long=None):
                     'count': len(mojibake_matches),
                     'severity': 'error',
                     'description': '检测到锟斤拷、烫烫烫等常见编码转换乱码',
-                    'suggestion': '尝试用正确编码重新打开；如无法恢复，可能需要原始文件'
+                    'suggestion': '尝试用正确编码重新打开；如无法恢复，可能需要原始文件',
+                    'hits': _suspicious_locations(content, MOJIBAKE_RE),
+                    'search': '、'.join(_mojibake_label(x) for x in mojibake_matches[:5]),
                 })
 
         # 全角字母/数字（口径对齐桌面脚本「检查全角字符.py」）。
@@ -9421,6 +9455,10 @@ def _checks_signature(checks, intro_too_long=None):
     except OSError:
         wl_mtime = 0
     items = sorted(set(checks)) if checks else []
+    # 可疑字符检测新增具体字符/行号/EmEditor 搜索串，旧缓存缺这些字段；
+    # 单独带规则版本，只让它自己的缓存失效重检。
+    if not checks or 'suspicious' in items:
+        items.append('suspicious@r1')
     # 分隔符检测的字符集跟着阅读页规则走，规则一改旧结果就不可信；
     # 单独给这一项带规则版本号，只让它自己的缓存失效，不牵动其它检测项重扫。
     if not checks or 'separators' in items:

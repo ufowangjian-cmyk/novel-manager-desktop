@@ -1400,6 +1400,25 @@
                     issuesHtml += '<ul class="issue-list">';
                     item.suspicious_chars.forEach(sc => {
                         const severityIcon = sc.severity === 'error' ? '❌' : '⚠️';
+                        const scPath = item.file_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                        const hits = sc.hits || [];
+                        let locateHtml = '';
+                        if (hits.length > 0) {
+                            const charLabel = h => {
+                                const c = h.char || '';
+                                const visible = c.length > 0 && c.length <= 4 &&
+                                    !/[\x00-\x1f\u200b-\u200d\ufeff]/.test(c) && !/^\s+$/.test(c);
+                                return visible ? `<code style="font-size:0.9em;background:rgba(0,0,0,0.06);padding:1px 5px;border-radius:4px;">${escapeHtml(c)}</code>`
+                                               : '<span style="opacity:0.6;">不可见</span>';
+                            };
+                            const buttons = hits.map(h =>
+                                `<button style="padding:1px 8px;font-size:0.82em;line-height:1.6;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;opacity:0.8;cursor:pointer;white-space:nowrap;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.8" title="在 EmEditor 里跳到第 ${h.line} 行" onclick="openTxtFileAtLine('${scPath}', ${h.line})">第 ${h.line} 行${h.code ? ` · ${h.code}` : ''} ${charLabel(h)}</button>`
+                            ).join('');
+                            locateHtml += `<div style="font-size:0.85em;opacity:0.9;padding-left:24px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">📍 定位：${buttons}${hits.length < sc.count ? `<span style="opacity:0.65;">（仅列前 ${hits.length} 处，共 ${sc.count} 处）</span>` : ''}</div>`;
+                        }
+                        if (sc.search) {
+                            locateHtml += `<div style="font-size:0.85em;opacity:0.85;padding-left:24px;">🔎 EmEditor 正则搜索：<code style="font-size:0.9em;background:rgba(0,0,0,0.06);padding:1px 6px;border-radius:4px;">${escapeHtml(sc.search)}</code> <button style="padding:1px 8px;font-size:0.82em;line-height:1.6;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;opacity:0.8;cursor:pointer;" data-search="${escapeHtml(sc.search)}" onclick="copyHealthText(this.dataset.search)" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.8">复制</button></div>`;
+                        }
                         issuesHtml += `<li class="issue-item ${sc.severity}" style="flex-direction:column;align-items:flex-start;gap:4px;">
                             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                                 ${severityIcon}
@@ -1409,6 +1428,7 @@
                             </div>
                             ${sc.description ? `<div style="font-size:0.85em;opacity:0.85;padding-left:24px;">📖 ${escapeHtml(sc.description)}</div>` : ''}
                             ${sc.suggestion ? `<div style="font-size:0.85em;opacity:0.85;padding-left:24px;">💡 ${escapeHtml(sc.suggestion)}</div>` : ''}
+                            ${locateHtml}
                         </li>`;
                     });
                     issuesHtml += '</ul>';
@@ -1736,6 +1756,28 @@
             }
         }
         
+        // 复制可疑字符的 EmEditor 搜索串（127.0.0.1 下 clipboard API 可用，留个兜底）
+        function copyHealthText(text) {
+            const done = () => {
+                if (typeof showNotification === 'function') showNotification('已复制搜索串', 'success');
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+            } else {
+                fallbackCopy(text, done);
+            }
+        }
+        function fallbackCopy(text, done) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); done(); } catch (e) {}
+            document.body.removeChild(ta);
+        }
+
         // 打开 TXT 文件；highlight=true 时额外附带 EmEditor 的全量高亮宏
         // 分隔符残留的行号按钮：只跳行，不跑高亮宏
         // （/open_file_ajax 的 highlight 与 line 互斥，宏里的 SetActivePoint 会盖掉 /l 定位）
