@@ -1295,6 +1295,41 @@ td:nth-child(2) {
     font-weight: normal;
 }
 
+/* ===== 列表封面缩略图（2026-12-30）=====
+   有真封面才渲染；拿不到封面时整块不出现，也不做占位假封面（占位只留给
+   详情页与每日推荐）。图片加载前是透明的，不铺底色，免得看着像占位框。 */
+.novel-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.novel-cell-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.novel-thumb {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 48px;
+    border-radius: 3px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.novel-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* 书名列垂直居中：带缩略图的行约 72px 高、不带图的行约 56px，不居中书名会贴行顶 */
+td:nth-child(1) {
+    vertical-align: middle;
+}
+
 .site-link {
     text-decoration: none;
 }

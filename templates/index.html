@@ -436,21 +436,36 @@
                     </thead>
                     <tbody>
                         {% for novel in novels %}
+                        {% set detail_href = url_for('novel_detail', file_path=novel['file_path'], page=pagination.page, search=search_text, author=search_author, tag=search_tag, site=search_site, sort=sort_by, order=sort_order) %}
                         <tr>
                             <td>
-                                <strong>
-                                    <a href="{{ url_for('novel_detail', file_path=novel['file_path'], page=pagination.page, search=search_text, author=search_author, tag=search_tag, site=search_site, sort=sort_by, order=sort_order) }}"
-                                        class="novel-title">
-                                        {{ novel.title }}
+                                {# 列表封面（2026-12-30）：有真封面才渲染缩略图，拿不到就整块不出现，
+                                   不放书名首字那类占位假封面（占位只留给详情页与每日推荐）。
+                                   缩略图必须放在 <a class="novel-title"> 外面：main.js:295 会
+                                   el.innerHTML = result 重写那个 <a> 内部，放进去会被冲掉。 #}
+                                <div class="novel-cell">
+                                    {% if novel.list_cover_url %}
+                                    <a class="novel-thumb" href="{{ detail_href }}" tabindex="-1" aria-hidden="true">
+                                        <img src="{{ novel.list_cover_url }}" alt="" loading="lazy" decoding="async"
+                                            referrerpolicy="no-referrer" onerror="this.parentElement.remove()">
                                     </a>
-                                </strong>
-                                {# 徽章必须放在 <a> 外面：main.js:295 会 el.innerHTML = result 重写 <a> 内部，
-                                   放里面的 span 会被冲掉（title 提示与 class 全丢）。见 2026-11-02 记录 #}
-                                {% if novel.stale %}<span class="stale-badge" title="文件已更新">⚠️</span>{% endif %}
-                                {% if novel.missing %}<span class="missing-badge" title="文件已丢失">❌</span>{% endif %}
-                                {% if novel.has_images %}<span class="media-badge" title="含配图">🖼️</span>{% endif %}
-                                {% if '视频' in (novel.tags or '').split(',') %}<span class="media-badge" title="含视频">🎬</span>{% endif %}
-                                {% if '音频' in (novel.tags or '').split(',') %}<span class="media-badge" title="含音频">🎵</span>{% endif %}
+                                    {% endif %}
+                                    <div class="novel-cell-body">
+                                        <strong>
+                                            <a href="{{ detail_href }}"
+                                                class="novel-title">
+                                                {{ novel.title }}
+                                            </a>
+                                        </strong>
+                                        {# 徽章必须放在 <a> 外面：main.js:295 会 el.innerHTML = result 重写 <a> 内部，
+                                           放里面的 span 会被冲掉（title 提示与 class 全丢）。见 2026-11-02 记录 #}
+                                        {% if novel.stale %}<span class="stale-badge" title="文件已更新">⚠️</span>{% endif %}
+                                        {% if novel.missing %}<span class="missing-badge" title="文件已丢失">❌</span>{% endif %}
+                                        {% if novel.has_images %}<span class="media-badge" title="含配图">🖼️</span>{% endif %}
+                                        {% if '视频' in (novel.tags or '').split(',') %}<span class="media-badge" title="含视频">🎬</span>{% endif %}
+                                        {% if '音频' in (novel.tags or '').split(',') %}<span class="media-badge" title="含音频">🎵</span>{% endif %}
+                                    </div>
+                                </div>
                             </td>
                             <td>
                                 {# 主名与马甲各自可点，点了都筛出这个人的全部书。

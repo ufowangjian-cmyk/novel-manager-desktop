@@ -4265,6 +4265,52 @@ def pick_cover_initial(title, fallback='书'):
 # 手动封面扩展名（2026-12-08 同步自 Docker 版：小说目录 covers/ 与 TXT 同名图）
 _MANUAL_COVER_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 
+# ===== 封面解析缓存（2026-12-30，主页列表缩略图用）=====
+# 主页一页 100 本，如果每本都重新 os.listdir(covers/)（1600+ 张）再扫配图目录，
+# 实测本机 1.9ms/本、NAS（赛扬 1037U）6.1ms/本 —— 首屏凭空多 0.2~0.6 秒，
+# 全是白花的目录 IO。这里做两层缓存：
+#   1. covers/ 的「文件名主干 → 实际文件名」索引，按目录 mtime 失效，一次约 6ms；
+#   2. 每本书的解析结果，key 里带上「covers 目录 mtime + 该本配图目录 mtime」，
+#      两个都没变就直接返回。
+# 只缓存「拿到了封面」的结果：缓存空结果会让后来新加的封面永远不显示
+# （NAS 版 2026-12-27 踩过这个坑，修法就是只缓存正结果）。
+_COVERS_INDEX = {'mtime': None, 'by_stem': {}}
+_COVER_URL_CACHE = {}
+
+def _covers_dir():
+    return os.path.join(NOVEL_DIR, 'covers')
+
+def _dir_mtime(path):
+    """目录 mtime；不存在或不可读时返回 None（None 同样参与缓存比对）。"""
+    if not path:
+        return None
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+def _covers_index():
+    """covers/ 目录索引 {文件名主干: 实际文件名}，按目录 mtime 失效。"""
+    mtime = _dir_mtime(_covers_dir())
+    if mtime is None:
+        _COVERS_INDEX['mtime'] = None
+        _COVERS_INDEX['by_stem'] = {}
+        return {}
+    if _COVERS_INDEX['mtime'] == mtime:
+        return _COVERS_INDEX['by_stem']
+    exts = {ext.lower() for ext in _MANUAL_COVER_EXTS}
+    by_stem = {}
+    try:
+        for f in os.listdir(_covers_dir()):
+            fstem, ext = os.path.splitext(f)
+            if ext.lower() in exts:
+                by_stem[fstem] = f
+    except OSError:
+        pass
+    _COVERS_INDEX['mtime'] = mtime
+    _COVERS_INDEX['by_stem'] = by_stem
+    return by_stem
+
 # ===== 封面匹配：统一「候选名」模型（2026-12-17 重构，两版一致）=====
 #
 # 思路：一部书可能有多种叫法（《出轨》《出轨_同人续【1-3】》
@@ -4398,17 +4444,10 @@ def _find_manual_cover(filename):
     if not filename:
         return ''
     stem = os.path.splitext(filename)[0]
-    covers_dir = os.path.join(NOVEL_DIR, 'covers')
-    exts = {ext.lower() for ext in _MANUAL_COVER_EXTS}
-    try:
-        files = os.listdir(covers_dir)
-    except OSError:
+    # 索引按 covers/ 目录 mtime 缓存，一页 100 本只建一次（见 _covers_index 上方说明）
+    by_stem = _covers_index()
+    if not by_stem:
         return ''
-    by_stem = {}
-    for f in files:
-        fstem, ext = os.path.splitext(f)
-        if ext.lower() in exts:
-            by_stem[fstem] = f
 
     # 1) 候选名精确匹配：长的候选优先（与本名越相似优先级越高）
     for name in _cover_candidate_names(stem):
@@ -4429,8 +4468,10 @@ def _find_manual_cover(filename):
     return best
 
 
-def resolve_cover_url(novel):
-    """决定「每日推荐」卡片/详情页用什么封面，返回 (主URL, 兜底URL)。
+def _resolve_cover_url_raw(novel):
+    """决定「每日推荐」卡片/详情页/列表缩略图用什么封面，返回 (主URL, 兜底URL)。
+
+    这是无缓存的原逻辑；列表页与详情页都走下面的 resolve_cover_url()（带缓存）。
 
     优先级（2026-12-14 调整，两版一致）：
       1. 手动封面：covers/ 下与 TXT 同名的图（精确同名 → 最长公共前缀系列图）
@@ -4486,6 +4527,30 @@ def resolve_cover_url(novel):
 
     # 5) 占位
     return ('', '')
+
+
+def resolve_cover_url(novel):
+    """带缓存的封面解析，主页列表、详情页、每日推荐共用。
+
+    缓存命中条件是「covers/ 目录 mtime + 该本配图目录 mtime 都没变」：加删封面、
+    给某本书新补配图都会让 mtime 变，下一屏自动生效。只缓存拿到封面的结果，
+    缓存空结果会让后来补的封面永远不显示（NAS 版 2026-12-27 的坑）。
+    """
+    filename = novel.get('filename') or os.path.basename(str(novel.get('file_path') or ''))
+    if not filename:
+        return _resolve_cover_url_raw(novel)
+    folder = novel.get('image_folder') or ''
+    if not folder or not os.path.isdir(folder):
+        folder = get_image_folder_for_novel(filename) or ''
+    covers_mtime = _dir_mtime(_covers_dir())
+    folder_mtime = _dir_mtime(folder)
+    hit = _COVER_URL_CACHE.get(filename)
+    if hit and hit[0] == covers_mtime and hit[1] == folder_mtime:
+        return (hit[2], hit[3])
+    url, fallback = _resolve_cover_url_raw(novel)
+    if url:
+        _COVER_URL_CACHE[filename] = (covers_mtime, folder_mtime, url, fallback)
+    return (url, fallback)
 
 
 def pick_random_novel(exclude_work_id=None, prefer_rich=True):
@@ -4720,6 +4785,13 @@ def index():
         novel['author_aliases'] = aliases
         novel['author_full'] = raw_author
         novel['author_links'] = links
+
+    # 主页列表封面：只有真拿到封面（covers/ 手动封面、配图目录真封面名、正文外链）
+    # 才带图，拿不到就整块不渲染——列表不放占位假封面，这点与详情页/每日推荐不同
+    # （2026-12-29 方案）。只算当前页这 100 本，解析走 resolve_cover_url 的缓存。
+    # 键名故意用 list_cover_url：novel['cover_url'] 是正文里声明的外链字段，不能覆盖。
+    for novel in paginated_data:
+        novel['list_cover_url'] = resolve_cover_url(novel)[0]
 
     return render_template('index.html',
         novels=paginated_data,
