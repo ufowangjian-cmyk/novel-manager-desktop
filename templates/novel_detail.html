@@ -100,6 +100,18 @@
                         📁 打开配图文件夹
                     </a>
                     {% endif %}
+                    {# 桌面版独有：纯外链跳转春书阁搜索，不经过后端、不调接口；它只提供书目索引，没有正文 #}
+                    {% if csg_query %}
+                    <a class="action-btn ghost csg-search-link" href="{{ csg_site_base }}{{ csg_query|urlencode }}"
+                        target="_blank" rel="noopener nofollow" title="在春书阁按书名搜索（新标签打开；该站只收录书目索引，不提供正文）">
+                        <svg class="csg-search-icon" viewBox="0 0 64 64" aria-hidden="true">
+                            <rect width="64" height="64" rx="10" fill="#b5302a"/>
+                            <rect x="5" y="5" width="54" height="54" rx="6" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2.5"/>
+                            <text x="32" y="46.5" text-anchor="middle" font-size="40" font-weight="900" fill="#fff">春</text>
+                        </svg>
+                        春书阁
+                    </a>
+                    {% endif %}
                 </div>
             </div>
         </div>

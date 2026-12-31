@@ -4291,6 +4291,49 @@ def pick_cover_initial(title, fallback='书'):
     return fallback
 
 
+# ===== 外部站点搜索链接（桌面版独有，纯浏览器跳转，不调它的接口）=====
+# 春书阁只收书目索引（书名/作者/简介/标签/原帖链接），不存正文。详情页按钮只把本地
+# 书名洗成主干，拼成 ?find= 深链新标签打开，不经过后端代理，不碰它的人机验证与配额。
+_CSG_SITE_BASE = 'https://chunshuge.com/?find='
+# 下划线及之后是自加后缀（_同人续 / _番外 / _改编版…），整段截掉
+_CSG_UNDERSCORE_RE = re.compile(r'_.*$')
+# 圆括号连同内容，任意位置都删
+_CSG_PAREN_RE = re.compile(r'[（(][^（）()]*[）)]')
+# 方头括号连同内容删
+_CSG_SQUARE_BRACKET_RE = re.compile(r'【[^】]*】')
+# 引号只去符号、保留中间文字
+_CSG_QUOTE_CHARS = '“”‘’〔〕'
+# 冒号（中 / 英文）作主副标题分隔符：冒号及其后整段副标题截掉
+_CSG_COLON_RE = re.compile(r'\s*[:：]\s*')
+# 尾部卷次数字：「系列名2」「系列名第3部」「系列名之二」，剥掉避免带数字搜不中
+_CSG_TAIL_VOLUME_RE = re.compile(r'\s*第?\s*[0-9一二三四五六七八九十百零两〇]+\s*$')
+_CSG_TAIL_ZHI_RE = re.compile(r'之\s*[一二三四五六七八九十两〇]+\s*$')
+
+
+def external_search_title(title):
+    """把本地书名洗成用于外部站点搜索的主干词。
+
+    规则：下划线及之后整段截掉；圆括号 / 方头括号连同内容删除；引号（“”‘’〔〕）
+    只去符号、保留中间文字；书名号去掉；冒号及其后副标题截掉；尾部卷次数字
+    （含「第X部」「之二」）剥掉。洗空返回空串，模板据此不渲染按钮。
+    清洗刻意保守：只做减法，不猜系列名、不拆「之」字主标题。
+    """
+    raw = (title or '').strip()
+    if not raw:
+        return ''
+    text = _CSG_UNDERSCORE_RE.sub('', raw)
+    text = _CSG_PAREN_RE.sub('', text)
+    text = _CSG_SQUARE_BRACKET_RE.sub('', text)
+    for ch in _CSG_QUOTE_CHARS:
+        text = text.replace(ch, '')
+    text = text.replace('《', '').replace('》', '')
+    text = _CSG_COLON_RE.split(text, 1)[0]
+    text = _CSG_TAIL_VOLUME_RE.sub('', text)
+    text = _CSG_TAIL_ZHI_RE.sub('', text)
+    text = text.strip(' 　·・.。、-—–｜|')
+    return text
+
+
 # 手动封面扩展名（2026-12-08 同步自 Docker 版：小说目录 covers/ 与 TXT 同名图）
 _MANUAL_COVER_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 
@@ -5058,6 +5101,9 @@ def novel_detail(file_path):
         tag=search_tag, site=search_site, sort=sort_by, order=sort_order
     )
 
+    # 春书阁外链按钮：清洗后的书名主干（纯跳转，不调接口；桌面版独有）
+    csg_query = external_search_title(base_info['title'])
+
     # 作者：和首页一致，主名与马甲各自是链接，点了都筛出这个人的全部书
     detail_main_author, detail_aliases = split_author_aliases(base_info['author'])
     detail_main_author = detail_main_author or base_info['author'] or '未知作者'
@@ -5096,6 +5142,8 @@ def novel_detail(file_path):
         chapters_level2=detail_info['chapters_level2'],
         chapters_level3=detail_info['chapters_level3'],
         tags=base_info['tags'],
+        csg_site_base=_CSG_SITE_BASE,
+        csg_query=csg_query,
         back_page=back_page,
         search_text=search_text,
         search_author=search_author,

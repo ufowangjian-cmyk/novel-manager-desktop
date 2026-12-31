@@ -331,6 +331,18 @@
     box-shadow: 0 10px 15px -5px var(--color-green-primary);
 }
 
+/* 春书阁外链按钮：内嵌小图标，与文字基线对齐、不被压缩 */
+.csg-search-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.csg-search-icon text {
+    font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+}
+
 /* 从头阅读按钮 - 基础背景 */
 .action-btn.secondary {
     background: var(--color-green-primary);
