@@ -107,6 +107,14 @@
 `detail_url_with_state()` / `read_url_with_state()` 生成链接，「换一本」时前端会把
 当前 `location.search` 一起发给接口。
 
+**文末区块与无缝续读**：相似书籍卡片（`.similar-card`）和文末「返回列表」按钮
+（`.back-to-list-wrapper`）渲染在 `#readingContent` 正文容器之外，只有全书末页
+（后端 `at_the_end`：无下一页且无下一章）才输出。`autopager.js` 无缝续读只把正文行
+追加进 `#readingContent`，所以真正读到末页时由 `mountEndBlocks()` 从末页 HTML 把
+这两个区块导入、挂到 `#contentWrapper` 之后（先清旧节点防重复挂载）；手动整页刷新
+走服务端渲染，天然就带。**不要**把文末区块挪进 `#readingContent`，否则续读追加正文
+时会被重复带进页面。
+
 本版的差异只在体验层和接入方式上：
 
 | 项目 | 本版 | Docker 版 |

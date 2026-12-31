@@ -563,7 +563,9 @@
             {% endif %}
         </div>
 
-        {# 相似书籍：只在全书最后一页出现，没有结果就不渲染 #}
+        {# ===== 最后一章结尾：相似书籍 + 返回列表按钮 ===== #}
+        {# 外层条件与后端 at_the_end 一致（无下一章且无下一页）；相似书籍无结果时整块不渲染，按钮始终给一个回列表出口 #}
+        {% if not next_chapter and not next_page %}
         {% if similar_novels %}
         <div class="similar-card">
             <div class="similar-head">📚 相似书籍</div>
@@ -578,6 +580,12 @@
                 </a>
                 {% endfor %}
             </div>
+        </div>
+        {% endif %}
+        <div class="back-to-list-wrapper">
+            <a href="{{ list_back_url() }}" class="back-to-list-btn">
+                <span class="ic-text">🔙 返回列表</span>
+            </a>
         </div>
         {% endif %}
 

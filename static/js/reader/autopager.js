@@ -248,6 +248,27 @@
         }
     }
 
+    // 文末区块（相似书籍 / 返回列表按钮）渲染在 #readingContent 容器之外，
+    // 无缝续读只追加正文行，不会带上它们。真正读到全书最后一页时，把末页
+    // HTML 里的这些区块导入、挂到正文容器之后；否则自动翻到底会看不到推荐
+    // 和回列表出口（手动整页刷新走服务端渲染，本来就有）。
+    function mountEndBlocks(doc) {
+        if (!doc) return;
+        var host = document.getElementById('contentWrapper');
+        if (!host || !host.parentNode) return;
+        // 先清掉可能已存在的文末区块，防止边界重复挂载
+        document.querySelectorAll('.similar-card, .back-to-list-wrapper').forEach(function (el) {
+            el.remove();
+        });
+        // 按文档顺序插入：相似书籍在前、返回列表按钮在后
+        ['.similar-card', '.back-to-list-wrapper'].forEach(function (sel) {
+            var src = doc.querySelector(sel);
+            if (src) {
+                host.parentNode.insertBefore(document.importNode(src, true), host.nextSibling);
+            }
+        });
+    }
+
     // 剔除已脱离 DOM 的行引用（画廊分组会删除整行节点）。
     // 不再按行数重排映射：转换链 in-place 不重建节点，直接引用天然正确；
     // 按 count 重排反而会在画廊删行后把后一段的行错配给前一段。
@@ -348,6 +369,9 @@
                 });
 
                 advanceTarget(result);
+
+                // 已到全书末尾：把末页的相似书籍 / 返回列表按钮挂到正文容器之后
+                if (exhausted) mountEndBlocks(result.doc);
 
                 // 地址栏跟随最新加载页（href 不带 autoload 标记）：
                 // 刷新后服务端直接从这一页渲染并照常写进度，进度不丢。

@@ -2476,6 +2476,46 @@ body.dark-mode .pretty-link:hover {
   }
 }
 
+/* ==================== 文末返回列表按钮（阅读页末页） ====================
+   与 NAS 版同口径：全书读完时给一个回列表出口。按钮基础外观本机自包含，
+   不依赖 components.css 的按钮收敛；颜色全取语义变量，跟随主题。 */
+.back-to-list-wrapper {
+  text-align: center;
+  padding: 50px 20px 100px;
+}
+
+.back-to-list-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  border-radius: 30px;
+  background: var(--color-btn-active);
+  color: var(--color-btn-text-active) !important;
+  font-weight: 500;
+  font-size: 0.95rem;
+  letter-spacing: 2px;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+
+.back-to-list-btn:hover {
+  background: var(--color-btn-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+@media (max-width: 600px) {
+  .back-to-list-wrapper {
+    padding: 36px 16px 90px;
+  }
+  .back-to-list-btn {
+    padding: 12px 36px;
+    letter-spacing: 1px;
+  }
+}
+
 /* ============================================
    9.3 连续配图画廊（reader-core.js 的 groupConsecutiveImages 生成）
    ============================================
